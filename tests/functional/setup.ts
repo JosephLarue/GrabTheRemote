@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeEach, vi } from 'vitest';
 import { db } from '@/server/db/client';
+import { resetTickerForTests } from '@/server/engine';
 import { invalidateBlocklists } from '@/server/moderation';
 import { redis } from '@/server/redis';
 import { forgetSnapshot } from '@/server/state';
@@ -38,6 +39,8 @@ beforeEach(async () => {
     sql`truncate plays, videos, banned_channels, blocked_keywords, theme_slots restart identity cascade`,
   );
   invalidateBlocklists();
+  // The ticker's in-process memory (retry times, theme slot, steal plan) would carry one test's clock into the next.
+  resetTickerForTests();
   // Redis was just wiped: a room picture kept from the previous test would show what is no longer there.
   forgetSnapshot();
   clearCookies();
