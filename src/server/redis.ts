@@ -4,9 +4,11 @@ import { env } from './env';
 
 const g = globalThis as unknown as { __redis?: Redis; __redisSub?: Redis };
 
-// Commands. Survives Next.js dev hot reloads via globalThis.
+// Commands. Survives Next.js dev hot reloads via globalThis. Auto-pipelining sends every command issued in the
+// same event-loop turn as one write: the ticker's rooms, the Promise.all of a snapshot and the crowd's presence
+// pings share round trips instead of queueing one by one. MULTI and SUBSCRIBE are left out by ioredis itself.
 export function redis() {
-  g.__redis ??= new Redis(env().REDIS_URL, { maxRetriesPerRequest: 3 });
+  g.__redis ??= new Redis(env().REDIS_URL, { maxRetriesPerRequest: 3, enableAutoPipelining: true });
   return g.__redis;
 }
 

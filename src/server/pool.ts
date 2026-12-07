@@ -5,7 +5,7 @@ import type { RoomId } from '@/config/rooms';
 import type { PoolEntry, VideoMeta } from '@/lib/types';
 import { K } from './keys';
 import { redis } from './redis';
-import { getMeta, toCard } from './youtube';
+import { getMeta, getMetas, toCard } from './youtube';
 
 type Ranked = { id: string; votes: number; first: number };
 
@@ -50,14 +50,24 @@ export async function poolIds(room: RoomId) {
   return (await ranked(room)).map((r) => r.id);
 }
 
-/** Top `n` candidates as client cards, flagged with whether they match the current theme. */
+/**
+ * Top `n` candidates as client cards, flagged with whether they match the current theme. Every pool event and
+ * every snapshot builds this, so the metadata is read `n` candidates at a time (one MGET) rather than one by one:
+ * the first page is usually the whole answer, banned or flagged candidates make it read the next.
+ */
 export async function topPool(room: RoomId, n: number, theme: Constraint | null): Promise<PoolEntry[]> {
   const out: PoolEntry[] = [];
-  for (const r of await ranked(room)) {
-    if (out.length >= n) break;
-    const meta = await getMeta(r.id, { allowFetch: false });
-    if (!meta || meta.banned || meta.flagged) continue;
-    out.push({ ...toCard(meta), votes: r.votes, matchesTheme: theme ? theme.check(meta) : true });
+  const all = await ranked(room);
+  const pageSize = Math.max(1, n);
+  for (let i = 0; i < all.length && out.length < n; i += pageSize) {
+    const page = all.slice(i, i + pageSize);
+    const metas = await getMetas(page.map((r) => r.id));
+    for (const r of page) {
+      const meta = metas.get(r.id);
+      if (!meta || meta.banned || meta.flagged) continue;
+      out.push({ ...toCard(meta), votes: r.votes, matchesTheme: theme ? theme.check(meta) : true });
+      if (out.length >= n) break;
+    }
   }
   return out;
 }

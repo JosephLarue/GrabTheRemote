@@ -148,14 +148,22 @@ export async function advance(room: RoomId, reason: EndReason | null) {
     state: 'playing',
     pausedAt: null,
   };
-  await setNowPlaying(room, np);
-  // Viewer-seconds for the new play count from its start, not from the previous play's last credit.
-  await redis().set(K.acct(room), String(startedAt));
-  const viewers = await viewerCount(room);
+  await Promise.all([
+    setNowPlaying(room, np),
+    // Viewer-seconds for the new play count from its start, not from the previous play's last credit.
+    redis().set(K.acct(room), String(startedAt)),
+  ]);
   await publish(room, { type: 'nowplaying', data: np });
-  await publish(room, { type: 'pool', data: await poolForClients(room) });
-  await publish(room, { type: 'skip', data: await skipState(room, np.playId, viewers) });
-  await publish(room, { type: 'report', data: await reportState(np.playId, viewers) });
+  // The rest of the new picture is read in parallel (we hold the room's lock), then sent in the usual order.
+  const viewers = await viewerCount(room);
+  const [pool, skip, report] = await Promise.all([
+    poolForClients(room),
+    skipState(room, np.playId, viewers),
+    reportState(np.playId, viewers),
+  ]);
+  await publish(room, { type: 'pool', data: pool });
+  await publish(room, { type: 'skip', data: skip });
+  await publish(room, { type: 'report', data: report });
   return np;
 }
 
@@ -272,8 +280,9 @@ async function tickRoom(room: RoomId, now: number) {
         await publish(room, { type: 'viewers', data: viewers });
         const cur = await getNowPlaying(room);
         if (cur && tickN % 4 === 0) {
-          await publish(room, { type: 'skip', data: await skipState(room, cur.playId, viewers) });
-          await publish(room, { type: 'report', data: await reportState(cur.playId, viewers) });
+          const [skip, report] = await Promise.all([skipState(room, cur.playId, viewers), reportState(cur.playId, viewers)]);
+          await publish(room, { type: 'skip', data: skip });
+          await publish(room, { type: 'report', data: report });
         }
         if (cur && cur.state === 'playing' && !cur.pausedAt && tickN % 6 === 0 && now >= cur.startedAt) {
           // Elapsed time comes from a shared Redis timestamp, so N instances credit the wall clock once,
