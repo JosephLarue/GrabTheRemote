@@ -17,13 +17,15 @@ GrabTheRemote is a single shared screen playing YouTube videos. Everybody watche
 
 ## 🌍 Rooms
 
-Five screens, five crowds: 🇬🇧 **English** (`/en`), 🇫🇷 **Français** (`/fr`), 🇪🇸 **Español** (`/es`), 🇮🇹 **Italiano** (`/it`) and 🌴 **The Jungle** (`/jungle`), where anything goes, under a tropical night: monstera on the walls, fireflies, a sunset TV in tiger stripes. Each room has its own queue, its own remote, its own vote cooldown and its own Hall of Fame. Themes are shared.
+Seven screens, seven crowds: 🇬🇧 **English** (`/en`), 🇫🇷 **Français** (`/fr`), 🇪🇸 **Español** (`/es`), 🇮🇹 **Italiano** (`/it`), 🌴 **The Jungle** (`/jungle`), 🟣 **Twitch** (`/twitch`) and 🛋️ **Parents' Couch** (`/parents-couch`). The Jungle is where anything goes, under a tropical night: monstera on the walls, fireflies, a sunset TV in tiger stripes. The four language rooms and The Jungle each have their own queue, their own remote, their own vote cooldown and their own Hall of Fame. Themes are shared.
 
 Language rooms only refuse a video when YouTube says it's in another language; videos that don't declare a language get the benefit of the doubt. The Jungle takes anything.
 
-🛋️ **Parents' Couch** (`/parents-couch`, in English) works the other way round: no queue, no votes, no skip. One person on the couch holds the remote, drawn at random among the people watching; when they leave, it goes to someone else who's still there. A popup tells them it's theirs, and their link box puts a video on screen right away; everyone else sees that someone has the remote (never who). Until they pick something, what's on screen comes from the fallback picks (the room's most-watched videos, else the defaults).
+🟣 **Twitch** (`/twitch`, in English) plays a live Twitch stream instead of YouTube. Every 10 minutes the room gets 30 seconds to vote **keep** or **change**; if change wins, the most-voted live channel takes over.
 
-Landing on `/` takes you back to your last room, or to the one matching your browser language. The interface speaks the room's language (English in The Jungle); `/privacy`, `/legal` and `/admin` stay in English.
+🛋️ **Parents' Couch** (`/parents-couch`, in English) works the other way round: no queue, no votes, no skip. One person on the couch holds the remote, drawn at random among the people watching; when they leave, it goes to someone else who's still there. A popup tells them it's theirs, and their **Put something on** box puts a video on screen right away, replacing whatever is playing; everyone else sees that someone has the remote (never who). The **REPORT** button still works. When nobody has picked anything, or the pick has ended, what's on screen comes from the fallback picks (the room's most-watched videos, else the defaults).
+
+Landing on `/` takes you back to your last room, or to the one matching your browser language. The interface speaks the room's language (English in The Jungle, Twitch and the Parents' Couch); `/privacy`, `/legal` and `/admin` stay in English.
 
 ## 🔒 Private rooms (for streamers)
 
@@ -72,7 +74,7 @@ When the top two videos in the queue are neck and neck, a **REMOTE FIGHT** banne
 
 😂 💀 🔥 😍 🤮 👏 float up over the TV for everyone, live. A fixed set of emojis, so there's nothing to moderate, and **5 per minute per viewer** so nobody papers the screen.
 
-
+## 🏆 Hall of Fame
 
 - **Most watched** — the crowd's all-time favorites
 - **Most picked** — the videos that keep coming back
@@ -113,7 +115,7 @@ No sign-up, no password, no "verify your email". Just show up and grab the remot
 
 Stack:
 
-- **Next.js 15 + TypeScript + Tailwind** for the goofy-but-pretty frontend
+- **Next.js 16 (App Router) + TypeScript + Tailwind** for the goofy-but-pretty frontend
 - **Postgres (Drizzle)** for history and the Hall of Fame
 - **Redis** for votes, cooldowns, the queue and live state
 - **Server-Sent Events** to keep everyone's screen in sync
@@ -150,6 +152,8 @@ pnpm dev                        # http://localhost:3000
 | Themes | `src/config/constraints.ts` |
 | Rooms (list, names, browser-language pick) | `src/config/rooms.ts`, routing in `src/proxy.ts`, pages in `src/app/[room]` |
 | UI copy per room language (en, fr, es, it) | `src/i18n` |
+| Parents' Couch remote (who holds it, putting a video on) | `src/server/couch.ts`, `src/app/api/couch/play`, `src/components/CouchBox.tsx` |
+| Twitch room (keep/change rounds) | `src/server/twitch.ts`, `src/app/api/twitch` |
 | Playback ticker, queue advance, per-room lock | `src/server/engine.ts`, started from `src/instrumentation.ts` |
 | Live state, SSE fan-out, viewer presence | `src/server/state.ts`, `src/app/api/stream` |
 | YouTube metadata cache (Redis → Postgres → API) and quota guard | `src/server/youtube.ts` |
