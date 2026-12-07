@@ -33,13 +33,34 @@ describe('room looks (globals.css)', () => {
     expect(css).toMatch(still);
   });
 
+  const uris = [...css.matchAll(/url\("data:image\/svg\+xml,([^"]*)"\)/g)].map((m) => m[1]);
+
   it('inlines its SVG art with every # escaped (a raw # ends a data URI)', () => {
-    const uris = [...css.matchAll(/url\("data:image\/svg\+xml,([^"]*)"\)/g)].map((m) => m[1]);
-    expect(uris.length).toBeGreaterThanOrEqual(5);
+    expect(uris.length).toBeGreaterThanOrEqual(4);
     for (const svg of uris) {
       expect(svg).not.toContain('#');
       expect(svg.startsWith("<svg xmlns='http://www.w3.org/2000/svg'")).toBe(true);
       expect(svg.endsWith('</svg>')).toBe(true);
+    }
+  });
+
+  // Every page of the site downloads this stylesheet: a picture drawn twice belongs in one image, shown twice.
+  it('inlines each picture once', () => {
+    expect(new Set(uris).size).toBe(uris.length);
+    const canopy = css.slice(css.indexOf('the canopy, hanging'), css.indexOf('@keyframes jungle-fireflies'));
+    expect(canopy.match(/url\("data:image/g)).toHaveLength(1);
+    // the mirrored copy reuses the branch drawn for the left corner
+    expect(canopy).toContain("<use href='%23c' transform='matrix(-1 0 0 1 400 0)'/>");
+  });
+
+  // The build's minifier turns a selector list holding :has() into one rule per selector, declarations copied:
+  // art shared by several selectors goes in a custom property, declared once.
+  it('keeps its art out of selector lists', () => {
+    for (const m of css.matchAll(/url\("data:image\/svg\+xml,/g)) {
+      const open = css.lastIndexOf('{', m.index);
+      const start = Math.max(css.lastIndexOf('}', open), css.lastIndexOf('{', open - 1), css.lastIndexOf('*/', open) + 1);
+      const selector = css.slice(start + 1, open).trim();
+      expect(selector, selector).not.toContain(',');
     }
   });
 });
