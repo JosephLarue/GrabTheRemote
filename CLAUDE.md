@@ -36,7 +36,7 @@ pnpm env:decrypt | env:encrypt      # .env.local <-> .env.local.enc with .env.ke
 ## Architecture
 
 ### Where state lives
-- **Redis** = everything live: vote pool, now-playing, presence, cooldowns, skip/report votes, themes per slot, YouTube meta cache, quota counter, private room settings, rate limits. Every key is built in `src/server/keys.ts` (`K.*`), per-room keys prefixed `room:<id>:`. Never put raw IPs in keys, only the hash from `src/server/ip.ts`.
+- **Redis** = everything live: vote pool, now-playing, presence, cooldowns, skip/report votes, themes per slot, YouTube meta cache, quota counter, private room settings, rate limits. Every key is built in `src/server/keys.ts` (`K.*`), per-room keys prefixed `room:<id>:`. Never put raw IPs in keys, only the hash from `src/server/ip.ts`. The command connection auto-pipelines (`enableAutoPipelining`), so on hot paths issue independent commands together (`Promise.all`, `MGET`, `MULTI`) rather than one `await` after another; the pool display reads its metadata in batches (`getMetas`).
 - **Postgres** (`src/server/db/schema.ts`) = history: `videos` (metadata + `flagged`/`banned`), `plays` (one row per thing shown on screen, with `endReason`, viewer-seconds, peak viewers), `banned_channels`, `blocked_keywords`, `theme_slots`. Hall of Fame/Shame is computed from `plays`.
 - **Every tunable number** is in `src/config/app.ts`. Themes in `src/config/constraints.ts`. Room list and per-room identity in `src/config/rooms.ts`.
 

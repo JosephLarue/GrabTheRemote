@@ -29,10 +29,17 @@ export async function dropPresence(room: RoomId, clientId: string) {
   await redis().zrem(K.presence(room), clientId);
 }
 
-export async function viewerCount(room: RoomId) {
-  const since = Date.now() - PRESENCE_WINDOW_S * 1000;
-  await redis().zremrangebyscore(K.presence(room), '-inf', since);
-  return redis().zcard(K.presence(room));
+/** Trims the presence set to the window and counts it, in one round trip: the ticker asks every other second. */
+export async function viewerCount(room: RoomId): Promise<number> {
+  const key = K.presence(room);
+  const replies = await redis()
+    .multi()
+    .zremrangebyscore(key, '-inf', Date.now() - PRESENCE_WINDOW_S * 1000)
+    .zcard(key)
+    .exec();
+  const [err, count] = replies?.[1] ?? [new Error('viewerCount: transaction aborted'), 0];
+  if (err) throw err;
+  return count as number;
 }
 
 export async function skipState(
