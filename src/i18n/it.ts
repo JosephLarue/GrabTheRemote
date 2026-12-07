@@ -352,5 +352,6 @@ export const it: Dict = {
     bad_room: 'Questa stanza non esiste 🚪',
     couch_room: 'Non su questo divano: decide chi ha il telecomando 🛋️',
     not_holder: "Bel tentativo, ma il telecomando ce l'ha qualcun altro 🛋️",
+    busy: 'Qualcun altro sta già armeggiando con la TV. Riprova tra un secondo 🫳',
   },
 };
