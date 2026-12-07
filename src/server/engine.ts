@@ -1,15 +1,15 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, ne, sql } from 'drizzle-orm';
-import { FALLBACK_VIDEOS, STATIC_TRANSITION_MS } from '@/config/app';
+import { FALLBACK_VIDEOS, REPORT_CARD_S, SKIP_COOLDOWN_S, STATIC_TRANSITION_MS } from '@/config/app';
 import { ROOMS, type RoomId, isCouchRoom, isTwitchRoom } from '@/config/rooms';
-import type { NowPlaying, RoomRules, VideoMeta } from '@/lib/types';
+import type { LiveSnapshot, NowPlaying, RoomRules, VideoMeta } from '@/lib/types';
 import { passCouchRemote } from './couch';
 import { db, schema } from './db/client';
 import { ApiError } from './http';
 import { K } from './keys';
 import { assertAllowed, assertFitsRoom } from './moderation';
-import { popBest, poolIds, sweepPool } from './pool';
+import { popBest, poolIds, removeCandidate, sweepPool } from './pool';
 import { delIfEquals, pexpireIfEquals, redis } from './redis';
 import {
   audience,
@@ -27,7 +27,7 @@ import { forgetPrivateRoom, privateRoomIds, touchPrivateRoom } from './private-r
 import { roomSettings, themeFor } from './room-settings';
 import { slotEndsAt, slotId, toTheme } from './themes';
 import { tickTwitch, twitchLive } from './twitch';
-import { getMeta, refreshStale, toCard } from './youtube';
+import { getMeta, invalidateMeta, refreshStale, toCard } from './youtube';
 
 type EndReason = 'finished' | 'skipped' | 'reported' | 'admin' | 'vetoed';
 
@@ -176,6 +176,75 @@ export async function advance(room: RoomId, reason: EndReason | null, chosen?: V
   return np;
 }
 
+/**
+ * Skips play `playId` if it is still on screen and the skip button isn't cooling down. The cooldown only starts
+ * when another video actually went on: a failed advance must not lock the button for half an hour. The threshold
+ * is the caller's business (the route on the deciding vote, the ticker for one the route couldn't apply).
+ * Must run inside withLock. True when the room moved on.
+ */
+export async function applySkip(room: RoomId, playId: number) {
+  const cur = await getNowPlaying(room);
+  if (cur?.playId !== playId || cur.state !== 'playing') return false;
+  if ((await redis().pttl(K.skipCd(room))) > 0) return false;
+  if (!(await advance(room, 'skipped'))) return false;
+  await redis().set(K.skipCd(room), '1', 'EX', SKIP_COOLDOWN_S);
+  return true;
+}
+
+/**
+ * Takes play `playId` off screen for a few seconds of "mass reported" card, flags the video for the admin and
+ * drops it from the room's queue. The threshold is the caller's business. Must run inside withLock. True when
+ * the card went up.
+ */
+export async function applyReport(room: RoomId, playId: number) {
+  const cur = await getNowPlaying(room);
+  if (cur?.playId !== playId || cur.state !== 'playing') return false;
+  await closePlay(cur, 'reported');
+  // Blocked from re-submission until an admin clears or bans it.
+  await db().update(schema.videos).set({ flagged: true }).where(eq(schema.videos.id, cur.video.id));
+  await invalidateMeta(cur.video.id);
+  await removeCandidate(room, cur.video.id);
+  const card = { ...cur, state: 'reported_card' as const, endsAt: Date.now() + REPORT_CARD_S * 1000 };
+  await setNowPlaying(room, card);
+  await publish(room, { type: 'nowplaying', data: card });
+  return true;
+}
+
+/**
+ * The ticker's look at the skip and report bars of play `np`, every 4 ticks. A vote that reached its threshold
+ * while the room was locked (the route gave up waiting for the lock) is applied here rather than lost: a report
+ * first (it also flags the video), else a skip (never on the couch, never while the skip button cools down).
+ * Nothing ends while the streamer has paused. Otherwise both bars go out to the room.
+ * Must run inside withLock. Returns what it did.
+ */
+export async function tickVotes(room: RoomId, np: NowPlaying, voters: number): Promise<'reported' | 'skipped' | null> {
+  const [skip, report] = await Promise.all([skipState(room, np.playId, voters), reportState(np.playId, voters)]);
+  const settled = np.state === 'playing' && !np.pausedAt ? await settleVotes(room, np.playId, skip, report) : null;
+  // A skip put a new play on screen, and advance already sent its (empty) bars.
+  if (settled !== 'skipped') {
+    await publish(room, { type: 'skip', data: skip });
+    await publish(room, { type: 'report', data: report });
+  }
+  return settled;
+}
+
+async function settleVotes(
+  room: RoomId,
+  playId: number,
+  skip: LiveSnapshot['skip'],
+  report: LiveSnapshot['report'],
+): Promise<'reported' | 'skipped' | null> {
+  const reportDue = report.votes >= report.needed;
+  const skipDue = !isCouchRoom(room) && skip.votes >= skip.needed && !skip.cooldownEndsAt;
+  if (!reportDue && !skipDue) return null;
+  // A streamer may have switched the button off since the votes came in.
+  const settings = await roomSettings(room);
+  if (!settings) return null;
+  if (reportDue && settings.rules.report && (await applyReport(room, playId))) return 'reported';
+  if (skipDue && settings.rules.skip && (await applySkip(room, playId))) return 'skipped';
+  return null;
+}
+
 /** Private rooms: the streamer freezes everyone's screen. Must run inside withLock. */
 export async function pausePlayback(room: RoomId, now = Date.now()) {
   const np = await getNowPlaying(room);
@@ -303,12 +372,9 @@ async function tickRoom(room: RoomId, now: number) {
         // The counter shows open streams; the skip and report thresholds count people (one vote per IP hash).
         const { viewers, voters } = await audience(room);
         await publish(room, { type: 'viewers', data: viewers });
-        const cur = await getNowPlaying(room);
-        if (cur && tickN % 4 === 0) {
-          const [skip, report] = await Promise.all([skipState(room, cur.playId, voters), reportState(cur.playId, voters)]);
-          await publish(room, { type: 'skip', data: skip });
-          await publish(room, { type: 'report', data: report });
-        }
+        let cur = await getNowPlaying(room);
+        // A skip or report that landed here changed the picture: account for the new one, not the old.
+        if (cur && tickN % 4 === 0 && (await tickVotes(room, cur, voters))) cur = await getNowPlaying(room);
         if (cur && cur.state === 'playing' && !cur.pausedAt && tickN % 6 === 0 && now >= cur.startedAt) {
           // Elapsed time comes from a shared Redis timestamp, so N instances credit the wall clock once,
           // not N times. GETSET is atomic: two instances can't both read the same previous value.
