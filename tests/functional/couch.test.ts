@@ -101,6 +101,25 @@ describe("the parents' couch remote", () => {
     expect((await me(COUCH, 2)).body.couchRemote).toBe(false);
   });
 
+  it("tells each viewer their own tag, so the page knows at once when the live picture names them", async () => {
+    await watching(COUCH, 1);
+    await tickRemote();
+    const holder = (await state(COUCH)).body.remote?.holder;
+    const [one, two] = [(await me(COUCH, 1)).body, (await me(COUCH, 2)).body];
+    expect(one.couchTag).toBe(holder);
+    // Someone else's tag is never the holder's: they only ever learn their own.
+    expect(two.couchTag).toBe(holderTag(COUCH, iphOf(2)));
+    expect(two.couchTag).not.toBe(holder);
+    expect(two.couchTag).not.toContain(iphOf(2));
+
+    // The remote changes hands: the live picture names viewer 2, whose tag hasn't changed.
+    await watching(COUCH, 2);
+    await left(1);
+    await tickRemote();
+    expect((await state(COUCH)).body.remote?.holder).toBe(two.couchTag);
+    expect((await me(COUCH, 2)).body.couchTag).toBe(two.couchTag);
+  });
+
   it('is drawn among the viewers present only', async () => {
     for (const v of [1, 2, 3, 4]) await watching(COUCH, v);
     await left(1);
@@ -112,6 +131,7 @@ describe("the parents' couch remote", () => {
   it('belongs to the couch room only', async () => {
     expect((await state('en')).body.remote).toBeNull();
     expect((await me('en', 1)).body.couchRemote).toBe(false);
+    expect((await me('en', 1)).body.couchTag).toBeNull();
   });
 });
 

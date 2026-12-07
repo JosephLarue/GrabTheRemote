@@ -2,6 +2,7 @@
 
 import { AdSlot } from '@/components/AdSlot';
 import { ChatUnfoldButton, CinemaButton, CinemaStage } from '@/components/Cinema';
+import { CouchForm, CouchHolder, CouchProvider, CouchRemotePopup } from '@/components/CouchBox';
 import { CHAT_RAIL, CouchChat, WITH_CHAT } from '@/components/CouchChat';
 import { EasterEggs } from '@/components/EasterEggs';
 import { InviteCta } from '@/components/Invite';
@@ -15,7 +16,7 @@ import { StolenRemote } from '@/components/StolenRemote';
 import { SyncedPlayer } from '@/components/SyncedPlayer';
 import { TwitchStage } from '@/components/TwitchStage';
 import { VoteForm, VoteProvider, useVote, useVoteCooldown } from '@/components/VoteBox';
-import { isTwitchRoom } from '@/config/rooms';
+import { isCouchRoom, isTwitchRoom } from '@/config/rooms';
 import { formatClock, useLive, useServerNow } from '@/lib/live';
 import type { NowPlaying } from '@/lib/types';
 
@@ -24,15 +25,22 @@ export default function WatchPage() {
   return isTwitchRoom(room) ? <TwitchStage /> : <YouTubeWatch />;
 }
 
+// The parents' couch plays YouTube without a queue: the holder of its remote puts videos on, so the vote box, the
+// queue, skip, the stolen remote and the invite (a vote boost) make way for the couch's link box.
 function YouTubeWatch() {
-  return (
+  const { room } = useLive();
+  return isCouchRoom(room) ? (
+    <CouchProvider>
+      <YouTubeStage couch />
+    </CouchProvider>
+  ) : (
     <VoteProvider>
-      <YouTubeStage />
+      <YouTubeStage couch={false} />
     </VoteProvider>
   );
 }
 
-function YouTubeStage() {
+function YouTubeStage({ couch }: { couch: boolean }) {
   const { state, t, settings } = useLive();
   const np = state?.nowPlaying ?? null;
 
@@ -49,7 +57,7 @@ function YouTubeStage() {
             // The page's one heading, for people and crawlers alike: the title names the room, this says the pitch.
             <h1 className="cinema-hide font-display mb-8 text-2xl text-balance sm:text-3xl">{t.watch.headline}</h1>
           )}
-          <StolenRemote />
+          {couch ? <CouchRemotePopup /> : <StolenRemote />}
           <div className="tv mt-12">
             <EasterEggs />
             <SyncedPlayer np={np} overlay={<ReactionOverlay />} />
@@ -62,7 +70,7 @@ function YouTubeStage() {
               </div>
               <div className="ml-auto flex shrink-0 items-center gap-3">
                 {np && np.state === 'playing' && <NextPickIn np={np} />}
-                <InviteCta />
+                {!couch && <InviteCta />}
                 <ChatUnfoldButton />
                 <CinemaButton />
                 <span aria-hidden className="tv-knob" />
@@ -74,16 +82,23 @@ function YouTubeStage() {
 
         {/* Phones: the link box sits right under the TV; the remote (a bar along the bottom there) only keeps the
             skip/report buttons. Desktop: the remote drawer has the full form. */}
-        <section aria-label={t.vote.title} className="cinema-hide lg:hidden">
-          <VoteForm compact />
+        <section aria-label={couch ? t.couch.title : t.vote.title} className="cinema-hide lg:hidden">
+          {couch ? <CouchForm compact /> : <VoteForm compact />}
         </section>
 
-        <section aria-label={t.watch.queue} className="cinema-hide flex min-w-0 flex-col gap-5">
-          <RemoteFight />
-          <UpNext />
-        </section>
+        {couch ? (
+          // No queue on the couch: in its place, who holds the remote (phones have it in the box above).
+          <section aria-label={t.remote.label} className="cinema-hide hidden lg:block">
+            <CouchHolder pick />
+          </section>
+        ) : (
+          <section aria-label={t.watch.queue} className="cinema-hide flex min-w-0 flex-col gap-5">
+            <RemoteFight />
+            <UpNext />
+          </section>
+        )}
 
-        <HowItWorks />
+        <HowItWorks couch={couch} />
       </div>
 
       <div className={CHAT_RAIL}>
@@ -94,9 +109,7 @@ function YouTubeStage() {
       </div>
 
       <RemoteDrawer>
-        <div className="hidden lg:contents">
-          <VoteForm />
-        </div>
+        <div className="hidden lg:contents">{couch ? <CouchForm /> : <VoteForm />}</div>
         <Remote />
         <OwnerPanel />
       </RemoteDrawer>
@@ -105,7 +118,7 @@ function YouTubeStage() {
 }
 
 /** Plain words on what this is, in the room's language: the one part of the page a search engine can read. */
-function HowItWorks() {
+function HowItWorks({ couch }: { couch: boolean }) {
   const { t } = useLive();
   return (
     <section
@@ -116,7 +129,7 @@ function HowItWorks() {
         {t.about.title}
       </h2>
       <p>{t.about.sync}</p>
-      <p>{t.about.vote}</p>
+      <p>{couch ? t.about.couch : t.about.vote}</p>
       <p>{t.about.rooms}</p>
     </section>
   );

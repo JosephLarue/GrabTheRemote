@@ -1,5 +1,5 @@
 import { isCouchRoom, isTwitchRoom } from '@/config/rooms';
-import { holdsCouchRemote } from '@/server/couch';
+import { holderTag, holdsCouchRemote } from '@/server/couch';
 import { handle, ok, openRoom } from '@/server/http';
 import { inviteStatus } from '@/server/invite';
 import { ipHash } from '@/server/ip';
@@ -32,6 +32,9 @@ export const GET = handle(async (req: Request) => {
     reported: reported === 1,
     remote,
     couchRemote,
+    // How the live picture names this viewer when the remote is theirs: the page compares it with the holder, so a
+    // remote changing hands shows at once, without waiting for this route. Their own tag only, never anyone else's.
+    couchTag: isCouchRoom(room) ? holderTag(room, iph) : null,
     invite,
     owner: access.owner,
     // The streamer shows it on stream: only they get it back.

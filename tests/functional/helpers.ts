@@ -144,6 +144,7 @@ export const me = (room: string, viewer = 1) =>
     reported: boolean;
     remote: boolean;
     couchRemote: boolean;
+    couchTag: string | null;
     invite: { code: string; friends: number; need: number; boostEndsAt: number | null } | null;
     decided: string | null;
     picked: string | null;
