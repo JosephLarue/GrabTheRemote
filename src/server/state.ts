@@ -30,34 +30,55 @@ export async function dropPresence(room: RoomId, clientId: string) {
   await redis().zrem(K.presence(room), clientId);
 }
 
-/** Trims the presence set to the window and counts it, in one round trip: the ticker asks every other second. */
-export async function viewerCount(room: RoomId): Promise<number> {
+/**
+ * How many people are in the room, two ways, in one round trip (the ticker asks every other second):
+ * `viewers` counts open live streams (`K.presence`, trimmed to the window here), the number the room sees;
+ * `voters` counts distinct IP hashes seen in the window (`K.online`), the base for the skip and report
+ * thresholds, since those votes are one per IP hash: opening more tabs must not raise the bar.
+ * `K.online` is only counted, never trimmed here: its owners trim it (the stolen remote, the couch remote).
+ */
+export async function audience(room: RoomId): Promise<{ viewers: number; voters: number }> {
   const key = K.presence(room);
+  const since = Date.now() - PRESENCE_WINDOW_S * 1000;
   const replies = await redis()
     .multi()
-    .zremrangebyscore(key, '-inf', Date.now() - PRESENCE_WINDOW_S * 1000)
+    .zremrangebyscore(key, '-inf', since)
     .zcard(key)
+    .zcount(K.online(room), `(${since}`, '+inf')
     .exec();
-  const [err, count] = replies?.[1] ?? [new Error('viewerCount: transaction aborted'), 0];
-  if (err) throw err;
-  return count as number;
+  const aborted: [Error, number] = [new Error('audience: transaction aborted'), 0];
+  const [errViewers, viewers] = replies?.[1] ?? aborted;
+  const [errVoters, voters] = replies?.[2] ?? aborted;
+  if (errViewers) throw errViewers;
+  if (errVoters) throw errVoters;
+  return { viewers: viewers as number, voters: voters as number };
+}
+
+/** Open live streams in the room: what the viewer counter shows. One IP may hold several. */
+export async function viewerCount(room: RoomId): Promise<number> {
+  return (await audience(room)).viewers;
+}
+
+/** Distinct people (IP hashes) watching the room: the base of the skip and report thresholds. */
+export async function voterBase(room: RoomId): Promise<number> {
+  return redis().zcount(K.online(room), `(${Date.now() - PRESENCE_WINDOW_S * 1000}`, '+inf');
 }
 
 export async function skipState(
   room: RoomId,
   playId: number | undefined,
-  viewers: number,
+  voters: number,
 ): Promise<LiveSnapshot['skip']> {
   const [votes, pttl] = await Promise.all([
     playId ? redis().scard(K.skipVotes(playId)) : 0,
     redis().pttl(K.skipCd(room)),
   ]);
-  return { votes, needed: skipThreshold(viewers), cooldownEndsAt: pttl > 0 ? Date.now() + pttl : null };
+  return { votes, needed: skipThreshold(voters), cooldownEndsAt: pttl > 0 ? Date.now() + pttl : null };
 }
 
-export async function reportState(playId: number | undefined, viewers: number): Promise<LiveSnapshot['report']> {
+export async function reportState(playId: number | undefined, voters: number): Promise<LiveSnapshot['report']> {
   const votes = playId ? await redis().scard(K.reportVotes(playId)) : 0;
-  return { votes, needed: reportThreshold(viewers) };
+  return { votes, needed: reportThreshold(voters) };
 }
 
 export async function stealState(room: RoomId): Promise<LiveSnapshot['steal']> {
@@ -72,11 +93,15 @@ export async function poolForClients(room: RoomId) {
 export async function snapshot(room: RoomId): Promise<LiveSnapshot> {
   // Routes check the room exists first; the fallback only covers a private room closing mid-request.
   const settings = (await roomSettings(room)) ?? publicSettings('en');
-  const [nowPlaying, theme, viewers] = await Promise.all([getNowPlaying(room), themeFor(room, settings), viewerCount(room)]);
+  const [nowPlaying, theme, { viewers, voters }] = await Promise.all([
+    getNowPlaying(room),
+    themeFor(room, settings),
+    audience(room),
+  ]);
   const [pool, skip, report, steal, twitch, remote] = await Promise.all([
     topPool(room, POOL_SIZE, theme),
-    skipState(room, nowPlaying?.playId, viewers),
-    reportState(nowPlaying?.playId, viewers),
+    skipState(room, nowPlaying?.playId, voters),
+    reportState(nowPlaying?.playId, voters),
     stealState(room),
     isTwitchRoom(room) ? twitchLive(room) : null,
     isCouchRoom(room) ? couchRemote(room) : null,

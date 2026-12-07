@@ -190,9 +190,22 @@ export async function videoRow(id: string) {
   return row;
 }
 
-/** Viewers the SSE stream would have registered. */
+/**
+ * Viewers the SSE stream would have registered: one stream each (`K.presence`) and one person each (`K.online`,
+ * keyed by IP hash, what the skip and report thresholds count). Their ids stand in for IP hashes: none ever votes.
+ */
 export async function addViewers(room: RoomId, n: number) {
-  for (let i = 0; i < n; i++) await redis().zadd(K.presence(room), Date.now(), `viewer-${i}`);
+  const now = Date.now();
+  for (let i = 0; i < n; i++) {
+    await redis().zadd(K.presence(room), now, `viewer-${i}`);
+    await redis().zadd(K.online(room), now, `viewer-${i}`);
+  }
+}
+
+/** One viewer (one IP) with `n` pages open: `n` live streams, still one person. */
+export async function openTabs(room: RoomId, viewer: number, n: number) {
+  for (let i = 0; i < n; i++) await redis().zadd(K.presence(room), Date.now(), `tab-${viewer}-${i}`);
+  await watching(room, viewer);
 }
 
 /** A viewer's IP hash, as the routes compute it. */

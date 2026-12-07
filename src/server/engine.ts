@@ -12,6 +12,7 @@ import { assertAllowed, assertFitsRoom } from './moderation';
 import { popBest, poolIds, sweepPool } from './pool';
 import { delIfEquals, pexpireIfEquals, redis } from './redis';
 import {
+  audience,
   getNowPlaying,
   poolForClients,
   publish,
@@ -19,6 +20,7 @@ import {
   setNowPlaying,
   skipState,
   viewerCount,
+  voterBase,
 } from './state';
 import { maybeStealRemote } from './steal';
 import { forgetPrivateRoom, privateRoomIds, touchPrivateRoom } from './private-rooms';
@@ -162,11 +164,11 @@ export async function advance(room: RoomId, reason: EndReason | null, chosen?: V
   ]);
   await publish(room, { type: 'nowplaying', data: np });
   // The rest of the new picture is read in parallel (we hold the room's lock), then sent in the usual order.
-  const viewers = await viewerCount(room);
+  const voters = await voterBase(room);
   const [pool, skip, report] = await Promise.all([
     poolForClients(room),
-    skipState(room, np.playId, viewers),
-    reportState(np.playId, viewers),
+    skipState(room, np.playId, voters),
+    reportState(np.playId, voters),
   ]);
   await publish(room, { type: 'pool', data: pool });
   await publish(room, { type: 'skip', data: skip });
@@ -298,11 +300,12 @@ async function tickRoom(room: RoomId, now: number) {
       }
 
       if (tickN % 2 === 0) {
-        const viewers = await viewerCount(room);
+        // The counter shows open streams; the skip and report thresholds count people (one vote per IP hash).
+        const { viewers, voters } = await audience(room);
         await publish(room, { type: 'viewers', data: viewers });
         const cur = await getNowPlaying(room);
         if (cur && tickN % 4 === 0) {
-          const [skip, report] = await Promise.all([skipState(room, cur.playId, viewers), reportState(cur.playId, viewers)]);
+          const [skip, report] = await Promise.all([skipState(room, cur.playId, voters), reportState(cur.playId, voters)]);
           await publish(room, { type: 'skip', data: skip });
           await publish(room, { type: 'report', data: report });
         }

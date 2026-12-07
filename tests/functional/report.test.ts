@@ -4,7 +4,7 @@ import { hall } from '@/server/hall';
 import { K } from '@/server/keys';
 import { redis } from '@/server/redis';
 import { getNowPlaying } from '@/server/state';
-import { addViewers, me, playNext, playsOf, preview, report, seedVideo, state, vid, videoRow, vote } from './helpers';
+import { addViewers, me, openTabs, playNext, playsOf, preview, report, seedVideo, state, vid, videoRow, vote } from './helpers';
 
 async function playing() {
   const id = await seedVideo({ id: vid(1) });
@@ -60,5 +60,17 @@ describe('POST /api/report', () => {
     expect((await state('en')).body.report.needed).toBe(7);
     for (let v = 1; v <= 6; v++) expect((await report('en', { viewer: v })).body.hidden).toBe(false);
     expect((await report('en', { viewer: 7 })).body.hidden).toBe(true);
+  });
+
+  it('counts people, not their open tabs', async () => {
+    await playing();
+    // 10 people with 6 tabs each: 60 streams would need 6 reports, 10 people need the floor of 5.
+    for (let v = 1; v <= 10; v++) await openTabs('en', v, 6);
+
+    const { viewers, report: r } = (await state('en')).body;
+    expect(viewers).toBe(60);
+    expect(r.needed).toBe(REPORT_MIN);
+    for (let v = 1; v < REPORT_MIN; v++) expect((await report('en', { viewer: v })).body.hidden).toBe(false);
+    expect((await report('en', { viewer: REPORT_MIN })).body.hidden).toBe(true);
   });
 });
