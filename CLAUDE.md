@@ -63,7 +63,7 @@ Pattern from `src/app/api/vote/route.ts`: `export const POST = handle(async (req
 
 ## Conventions
 
-- Branch flow: feature branch → PR into `dev` → merge only when CI green → release PR `dev` → `main`. Railway deploys `main`.
+- Branch flow: feature branch → PR into `dev` → merge only when CI green → release PR `dev` → `main`. Railway deploys `main`. Merge the release PR with a **merge commit, never squash**: a squashed release leaves `main` with a commit `dev` never saw, and the next release conflicts on every file both touched (#67 did that to `src/config/rooms.ts`).
 - `NEXT_PUBLIC_*` vars are baked at build time.
 - `plan-de-claude-le-bogoss/` holds French planning notes and numbered recaps; the highest number is the current "reste à faire", `TODO-JOSEPH.md` is the owner's go-live checklist. Add a new numbered recap rather than editing old ones.
 - `.env.local.enc` is committed and encrypted; `.env.key`, `.env.local`, `.env.railway` are not. Never commit real keys in plain text.
