@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { RoomId } from '@/config/rooms';
 import { type Dict, dictFor } from '@/i18n';
+import { refreshesMe } from './me';
 import type { ChatMessage, LiveEvent, LiveSnapshot, ReactionBatch, RoomSettings } from './types';
 
 type Me = {
@@ -11,9 +12,10 @@ type Me = {
   reported: boolean;
   /** This viewer holds the stolen remote. */
   remote: boolean;
-  /** Couch rooms: this viewer holds the remote. */
-  couchRemote: boolean;
-  /** Couch rooms: how the live picture names this viewer when they hold the remote (lib/couch). Null elsewhere. */
+  /**
+   * Couch rooms: how the live picture names this viewer when they hold the remote. The remote is theirs when
+   * `state.remote.holder` is this tag (`isRemoteMine` in lib/couch), so it changing hands needs no call here. Null elsewhere.
+   */
   couchTag: string | null;
   /** Invite a friend: this viewer's code and progress in this room. Null in Twitch rooms. */
   invite: { code: string; friends: number; need: number; boostEndsAt: number | null } | null;
@@ -96,7 +98,6 @@ export function LiveProvider({
     skipped: false,
     reported: false,
     remote: false,
-    couchRemote: false,
     couchTag: null,
     invite: null,
     decided: null,
@@ -167,8 +168,7 @@ export function LiveProvider({
         }
         if (e.type === 'snapshot') onSnapshot(e.data);
         if (e.type === 'closed') window.location.reload();
-        // The couch remote changed hands: only /api/me knows whether it's this viewer's now.
-        if (e.type === 'nowplaying' || e.type === 'steal' || e.type === 'remote') refreshMe();
+        if (refreshesMe(e.type)) refreshMe();
         if (e.type === 'react') reactionListeners.current.forEach((fn) => fn(e.data));
         else if (e.type === 'chat') chatListeners.current.forEach((fn) => fn(e.data));
         else setState((s) => apply(s, e));
