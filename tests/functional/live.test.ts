@@ -1,12 +1,12 @@
 import type { Redis } from 'ioredis';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { GET as getStream } from '@/app/api/stream/route';
-import { MAX_STREAMS_PER_IP, PRESENCE_WINDOW_S, SNAPSHOT_CACHE_MS } from '@/config/app';
+import { MAX_STREAMS_PER_IP, PRESENCE_WINDOW_S, SNAPSHOT_CACHE_MS, SSE_RETRY_MAX_MS, SSE_RETRY_MIN_MS } from '@/config/app';
 import type { RoomId } from '@/config/rooms';
 import { K } from '@/server/keys';
 import { addVote } from '@/server/pool';
 import { redis } from '@/server/redis';
-import { bus, forgetSnapshot, publish, snapshot } from '@/server/state';
+import { bus, closeStreams, forgetSnapshot, publish, snapshot } from '@/server/state';
 import { getMeta } from '@/server/youtube';
 import { iphOf, seedVideo, state, tick, vid } from './helpers';
 
@@ -193,5 +193,56 @@ describe('GET /api/stream', () => {
 
     for (const ctl of screens) ctl.abort();
     await vi.waitFor(async () => expect(await redis().get(key)).toBe('0'));
+  });
+
+  it('tells each browser its own reconnection delay', async () => {
+    const retries = new Set<number>();
+    for (let i = 0; i < 8; i++) {
+      const ctl = new AbortController();
+      const res = await open(ctl.signal);
+      const { value } = await res.body!.getReader().read();
+      const retry = Number(/^retry: (\d+)$/m.exec(new TextDecoder().decode(value))?.[1]);
+      expect(retry).toBeGreaterThanOrEqual(SSE_RETRY_MIN_MS);
+      expect(retry).toBeLessThanOrEqual(SSE_RETRY_MAX_MS);
+      retries.add(retry);
+      ctl.abort();
+    }
+    // 8 draws out of 4001 values all equal: not by chance.
+    expect(retries.size).toBeGreaterThan(1);
+  });
+
+  it('closes every open stream on shutdown, giving back presence and per-IP slots, and refuses new ones', async () => {
+    const g = globalThis as unknown as { __streamsClosed?: boolean };
+    const readers = [];
+    for (const viewer of [1, 2]) {
+      const res = await getStream(
+        new Request('http://gtr.test/api/stream?room=en', {
+          headers: { 'x-forwarded-for': `203.0.113.${viewer}` },
+          signal: new AbortController().signal,
+        }),
+      );
+      const reader = res.body!.getReader();
+      await reader.read();
+      readers.push(reader);
+    }
+    expect(await redis().zcard(K.presence('en'))).toBe(2);
+    expect(await redis().mget(K.streams(iphOf(1)), K.streams(iphOf(2)))).toEqual(['1', '1']);
+
+    try {
+      // Redis is still up when it resolves: the streams cleaned up behind themselves.
+      expect(await closeStreams()).toBe(2);
+      expect(await redis().zcard(K.presence('en'))).toBe(0);
+      expect(await redis().mget(K.streams(iphOf(1)), K.streams(iphOf(2)))).toEqual(['0', '0']);
+      // The browsers see their stream end, and reconnect after their own retry.
+      for (const reader of readers) expect((await reader.read()).done).toBe(true);
+
+      const late = await open(new AbortController().signal);
+      expect(late.status).toBe(503);
+      expect(await late.json()).toMatchObject({ error: 'busy' });
+      // Nothing left to close a second time.
+      expect(await closeStreams()).toBe(0);
+    } finally {
+      g.__streamsClosed = false;
+    }
   });
 });

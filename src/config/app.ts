@@ -69,6 +69,18 @@ export const COUCH_COLLAPSE_AT = 1000;
  * /api/me after a random delay up to this long, so the server sees a trickle instead of a wall.
  */
 export const ME_REFRESH_JITTER_MS = 2000;
+/** A page whose stream died for good reconnects after this long, doubled on each failure up to the max, ±jitter. */
+export const RECONNECT_MIN_MS = 3000;
+export const RECONNECT_MAX_MS = 30_000;
+/** Each reconnect delay is drawn this far either side of its nominal value (0.5 = ±50 %). */
+export const RECONNECT_JITTER = 0.5;
+/** While its stream is down, a page polls /api/state this often, starting at a random moment in the first period. */
+export const POLL_EVERY_MS = 5000;
+/** Each SSE stream tells its browser to retry after a random delay in this range (the `retry:` field). */
+export const SSE_RETRY_MIN_MS = 2000;
+export const SSE_RETRY_MAX_MS = 6000;
+/** On shutdown, how long the open SSE streams get to close and give back their presence before Redis goes. */
+export const STREAMS_CLOSE_TIMEOUT_MS = 1500;
 
 // Remote fight: the top two of the queue are this close, each with at least FIGHT_MIN_VOTES.
 export const FIGHT_MAX_GAP = 1;

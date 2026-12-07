@@ -5,7 +5,8 @@ import { ipHash } from '@/server/ip';
 import { K } from '@/server/keys';
 import { rateLimit } from '@/server/ratelimit';
 import { redis } from '@/server/redis';
-import { bus, dropPresence, snapshot, touchPresence } from '@/server/state';
+import { sseRetry } from '@/lib/jitter';
+import { bus, dropPresence, snapshot, streamsClosed, touchPresence, trackStream } from '@/server/state';
 import { touchOnline } from '@/server/steal';
 
 export const dynamic = 'force-dynamic';
@@ -17,10 +18,12 @@ const HEARTBEAT_EVERY_MS = 15_000;
 const STREAMS_TTL_S = PRESENCE_WINDOW_S * 2;
 
 export async function GET(req: Request) {
+  // Shutting down: the browser comes back after its own backoff, to an instance that isn't.
+  if (streamsClosed()) return Response.json({ error: 'busy', message: 'Changing the batteries, back in a sec 🔋' }, { status: 503 });
   const iph = ipHash(req.headers);
   let room;
   try {
-    // Generous: a flapping connection retries every 3 s, and a few tabs may do it at once.
+    // Generous: a flapping connection retries every 2–6 s, and a few tabs may do it at once.
     await rateLimit('stream', iph, 120, 60);
     ({ room } = await openRoom(req, new URL(req.url).searchParams.get('room')));
   } catch (e) {
@@ -40,7 +43,9 @@ export async function GET(req: Request) {
   const clientId = randomUUID();
   const ping = () => Promise.all([touchPresence(room, clientId), touchOnline(room, iph), redis().expire(streamsKey, STREAMS_TTL_S)]);
   const enc = new TextEncoder();
-  let cleanup = () => {};
+  let cleanup: () => Promise<void> = async () => {};
+  // Set once the stream is over (aborted, or closed by the shutdown) while it was still opening.
+  let ended = false;
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -48,7 +53,7 @@ export async function GET(req: Request) {
         try {
           controller.enqueue(enc.encode(chunk));
         } catch {
-          cleanup();
+          void cleanup();
         }
       };
       // Subscribed before the snapshot is built: whatever changes meanwhile is buffered and sent right after
@@ -60,19 +65,24 @@ export async function GET(req: Request) {
       };
       bus().on(room, onEvent);
 
-      cleanup = () => {
+      cleanup = async () => {
         bus().off(room, onEvent);
         buffered = null;
-        cleanup = () => {};
+        ended = true;
+        cleanup = async () => {};
       };
-      req.signal.addEventListener('abort', () => cleanup());
+      req.signal.addEventListener('abort', () => void cleanup());
+      // The shutdown closes it through whatever `cleanup` is at that moment.
+      const untrack = trackStream(() => cleanup());
 
       try {
         await ping();
         const snap = await snapshot(room);
-        send(`retry: 3000\ndata: ${JSON.stringify({ type: 'snapshot', data: snap })}\n\n`);
+        // Each browser gets its own reconnection delay: a deploy dropping a whole room must not bring it back at once.
+        send(`retry: ${sseRetry()}\ndata: ${JSON.stringify({ type: 'snapshot', data: snap })}\n\n`);
       } catch (e) {
-        cleanup();
+        untrack();
+        await cleanup();
         redis().decr(streamsKey).catch(() => {});
         throw e;
       }
@@ -83,21 +93,22 @@ export async function GET(req: Request) {
       const presence = setInterval(() => ping().catch(() => {}), PRESENCE_EVERY_MS);
       const heartbeat = setInterval(() => send(': ping\n\n'), HEARTBEAT_EVERY_MS);
 
-      cleanup = () => {
+      cleanup = async () => {
+        cleanup = async () => {};
+        untrack();
         clearInterval(presence);
         clearInterval(heartbeat);
         bus().off(room, onEvent);
-        dropPresence(room, clientId).catch(() => {});
-        redis().decr(streamsKey).catch(() => {});
+        // Redis first: on shutdown, the last stream ending is what lets the server exit.
+        await Promise.all([dropPresence(room, clientId).catch(() => {}), redis().decr(streamsKey).catch(() => {})]);
         try {
           controller.close();
         } catch {}
-        cleanup = () => {};
       };
-      if (req.signal.aborted) cleanup();
+      if (ended || req.signal.aborted) await cleanup();
     },
     cancel() {
-      cleanup();
+      return cleanup();
     },
   });
 
