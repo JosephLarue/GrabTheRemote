@@ -190,6 +190,12 @@ export async function markPoolDirty(room: RoomId) {
   await redis().set(K.poolDirty(room), '1');
 }
 
+/**
+ * Bus event (not a room: no room id holds a NUL) emitted once the subscriber is back after losing its connection.
+ * Whatever was published meanwhile never reached this process, so every open stream must send its room afresh.
+ */
+export const RESYNC = '\u0000resync';
+
 // One Redis subscription per process, fanned out to every open SSE stream. The emitter's event name
 // is the room id, so each stream only listens to its own room.
 export function bus() {
@@ -197,10 +203,17 @@ export function bus() {
     const emitter = new EventEmitter();
     emitter.setMaxListeners(0);
     const sub = redisSub();
+    // The connection dropped since the last subscription: events were lost, streams must resync once back.
+    let dropped = false;
     const listen = () =>
       sub.subscribe(K.events).then(
         () => {
           g.__busListening = true;
+          // Only once subscribed again: a picture built before that could miss an event published in between.
+          if (dropped) {
+            dropped = false;
+            emitter.emit(RESYNC);
+          }
         },
         (e) => console.error('[bus] subscribe failed', e),
       );
@@ -208,6 +221,7 @@ export function bus() {
     // Events published while the connection is down never arrive: stop keeping pictures until subscribed again.
     // ioredis resubscribes on reconnect; subscribing once more is harmless and says when it's done.
     sub.on('close', () => {
+      dropped = true;
       g.__busListening = false;
       forgetSnapshot();
     });

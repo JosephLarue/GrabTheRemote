@@ -6,7 +6,7 @@ import { K } from '@/server/keys';
 import { rateLimit } from '@/server/ratelimit';
 import { redis } from '@/server/redis';
 import { sseRetry } from '@/lib/jitter';
-import { bus, dropPresence, snapshot, streamsClosed, touchPresence, trackStream } from '@/server/state';
+import { bus, dropPresence, RESYNC, snapshot, streamsClosed, touchPresence, trackStream } from '@/server/state';
 import { touchOnline } from '@/server/steal';
 
 export const dynamic = 'force-dynamic';
@@ -63,10 +63,46 @@ export async function GET(req: Request) {
         if (buffered) buffered.push(msg);
         else send(`data: ${msg}\n\n`);
       };
+      const flush = () => {
+        const missed = buffered ?? [];
+        buffered = null;
+        for (const msg of missed) send(`data: ${msg}\n\n`);
+      };
+      // The bus came back after losing its connection: events published meanwhile never came, so the browser gets
+      // the room afresh. Built like the opening one (events buffered until it's sent), shared by the room's streams.
+      let opening = true;
+      let resyncing = false;
+      let resyncAgain = false;
+      const resync = async () => {
+        if (ended) return;
+        if (opening || resyncing) {
+          resyncAgain = true;
+          return;
+        }
+        resyncing = true;
+        buffered = [];
+        try {
+          do {
+            resyncAgain = false;
+            const snap = await snapshot(room);
+            if (ended) return;
+            send(`data: ${JSON.stringify({ type: 'snapshot', data: snap })}\n\n`);
+          } while (resyncAgain);
+        } catch (e) {
+          // Redis dropped again: its next return resyncs once more.
+          console.error('[stream] resync failed', e);
+        } finally {
+          resyncing = false;
+          if (!ended) flush();
+        }
+      };
+      const onResync = () => void resync();
       bus().on(room, onEvent);
+      bus().on(RESYNC, onResync);
 
       cleanup = async () => {
         bus().off(room, onEvent);
+        bus().off(RESYNC, onResync);
         buffered = null;
         ended = true;
         cleanup = async () => {};
@@ -86,9 +122,10 @@ export async function GET(req: Request) {
         redis().decr(streamsKey).catch(() => {});
         throw e;
       }
-      const missed = buffered ?? [];
-      buffered = null;
-      for (const msg of missed) send(`data: ${msg}\n\n`);
+      flush();
+      opening = false;
+      // The bus dropped while the opening picture was being built: it may be older than what was missed.
+      if (resyncAgain) void resync();
 
       const presence = setInterval(() => ping().catch(() => {}), PRESENCE_EVERY_MS);
       const heartbeat = setInterval(() => send(': ping\n\n'), HEARTBEAT_EVERY_MS);
@@ -98,7 +135,9 @@ export async function GET(req: Request) {
         untrack();
         clearInterval(presence);
         clearInterval(heartbeat);
+        ended = true;
         bus().off(room, onEvent);
+        bus().off(RESYNC, onResync);
         // Redis first: on shutdown, the last stream ending is what lets the server exit.
         await Promise.all([dropPresence(room, clientId).catch(() => {}), redis().decr(streamsKey).catch(() => {})]);
         try {
