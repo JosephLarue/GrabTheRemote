@@ -1,8 +1,10 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { POLL_EVERY_MS, RECONNECT_MAX_MS, RECONNECT_MIN_MS } from '@/config/app';
 import type { RoomId } from '@/config/rooms';
 import { type Dict, dictFor } from '@/i18n';
+import { firstPollDelay, jittered } from './jitter';
 import { type Me, meAfter, playIdOf, refreshDelay, refreshesMe } from './me';
 import type { ChatMessage, LiveEvent, LiveSnapshot, ReactionBatch, RoomSettings } from './types';
 
@@ -58,9 +60,6 @@ function apply(s: LiveSnapshot | null, e: LiveEvent): LiveSnapshot | null {
   }
 }
 
-const RECONNECT_MIN_MS = 3000;
-const RECONNECT_MAX_MS = 30_000;
-
 export function LiveProvider({
   room,
   settings: initial,
@@ -113,6 +112,7 @@ export function LiveProvider({
   useEffect(() => {
     let es: EventSource | null = null;
     let poll: ReturnType<typeof setInterval> | null = null;
+    let pollStart: ReturnType<typeof setTimeout> | null = null;
     let retry: ReturnType<typeof setTimeout> | null = null;
     let backoff = RECONNECT_MIN_MS;
     let closed = false;
@@ -147,10 +147,16 @@ export function LiveProvider({
       setMe((m) => meAfter(m, e, before));
     };
 
+    const stopPolling = () => {
+      if (pollStart) clearTimeout(pollStart);
+      if (poll) clearInterval(poll);
+      pollStart = poll = null;
+    };
+
     const startPolling = () => {
-      if (poll) return;
+      if (poll || pollStart) return;
       refreshSoon();
-      poll = setInterval(async () => {
+      const pollOnce = async () => {
         const res = await fetch(`/api/state?room=${room}`, { cache: 'no-store' }).catch(() => null);
         // Closed, or the password changed: the server-rendered page shows what happened.
         if (res?.status === 403 || res?.status === 404) window.location.reload();
@@ -159,7 +165,13 @@ export function LiveProvider({
         onSnapshot(snap);
         trackMe({ type: 'snapshot', data: snap });
         setState(snap);
-      }, 5000);
+      };
+      // Every page of the room lost its stream at the same moment: each starts polling at its own point of the period.
+      pollStart = setTimeout(() => {
+        pollStart = null;
+        poll = setInterval(pollOnce, POLL_EVERY_MS);
+        pollOnce();
+      }, firstPollDelay());
     };
 
     const connect = () => {
@@ -168,8 +180,7 @@ export function LiveProvider({
       es.onopen = () => {
         setConnected(true);
         backoff = RECONNECT_MIN_MS;
-        if (poll) clearInterval(poll);
-        poll = null;
+        stopPolling();
         // Back after an outage: cooldowns, skip/report marks and the invite may have moved meanwhile. A deploy drops
         // every page at once and they all come back together, so a reconnect waits its turn; the first open doesn't.
         if (opened) refreshSoon();
@@ -199,11 +210,12 @@ export function LiveProvider({
         startPolling();
         if (es?.readyState === EventSource.CLOSED && !retry) {
           es.close();
+          // Spread around the nominal backoff, so the pages a deploy dropped together don't come back together.
           retry = setTimeout(() => {
             retry = null;
             backoff = Math.min(backoff * 2, RECONNECT_MAX_MS);
             connect();
-          }, backoff);
+          }, jittered(backoff));
         }
       };
     };
@@ -212,7 +224,7 @@ export function LiveProvider({
     return () => {
       closed = true;
       es?.close();
-      if (poll) clearInterval(poll);
+      stopPolling();
       if (retry) clearTimeout(retry);
       if (meTimer) clearTimeout(meTimer);
     };

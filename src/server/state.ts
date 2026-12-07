@@ -1,6 +1,6 @@
 import 'server-only';
 import { EventEmitter } from 'node:events';
-import { PRESENCE_WINDOW_S, reportThreshold, SNAPSHOT_CACHE_MS, skipThreshold } from '@/config/app';
+import { PRESENCE_WINDOW_S, reportThreshold, SNAPSHOT_CACHE_MS, skipThreshold, STREAMS_CLOSE_TIMEOUT_MS } from '@/config/app';
 import { isCouchRoom, isTwitchRoom, type RoomId } from '@/config/rooms';
 import type { LiveEvent, LiveSnapshot, NowPlaying } from '@/lib/types';
 import { couchRemote } from './couch';
@@ -101,6 +101,10 @@ const g = globalThis as unknown as {
   /** The bus is subscribed: a room's events reach this process, so a built picture can be kept a moment. */
   __busListening?: boolean;
   __snapshots?: Map<RoomId, SharedPicture>;
+  /** How to close each SSE stream this process holds open, for the shutdown. */
+  __streams?: Set<() => Promise<void>>;
+  /** The process is shutting down: no new stream may open. */
+  __streamsClosed?: boolean;
 };
 
 function pictures() {
@@ -220,4 +224,44 @@ export function bus() {
     g.__bus = emitter;
   }
   return g.__bus;
+}
+
+function streams() {
+  return (g.__streams ??= new Set());
+}
+
+/**
+ * Registers an open SSE stream so the shutdown can close it while Redis is still up. `close` ends the stream and
+ * resolves once it gave back its presence and its per-IP slot. Returns the way to unregister it (the stream closed on
+ * its own). After `closeStreams()`, nothing new is registered: `close` runs at once instead.
+ */
+export function trackStream(close: () => Promise<void>): () => void {
+  if (g.__streamsClosed) {
+    void close();
+    return () => {};
+  }
+  streams().add(close);
+  return () => void streams().delete(close);
+}
+
+/** Whether this process stopped taking streams: it's shutting down. */
+export const streamsClosed = () => Boolean(g.__streamsClosed);
+
+/**
+ * Shutdown: closes every SSE stream this process holds and refuses new ones. Each browser then reconnects on its own
+ * after its random `retry:` (to another instance), and the stream's Redis cleanup (presence, per-IP counter) runs while
+ * the connection is still up, so the IP isn't left counted against `MAX_STREAMS_PER_IP` until the key expires.
+ * Waits at most `timeoutMs`; returns how many streams there were.
+ */
+export async function closeStreams(timeoutMs = STREAMS_CLOSE_TIMEOUT_MS): Promise<number> {
+  g.__streamsClosed = true;
+  const open = [...streams()];
+  streams().clear();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.allSettled(open.map((close) => close())),
+    new Promise((r) => (timer = setTimeout(r, timeoutMs))),
+  ]);
+  clearTimeout(timer);
+  return open.length;
 }
