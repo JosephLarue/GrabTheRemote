@@ -1,7 +1,6 @@
 // The parents' couch, client side. The live picture names whoever holds the remote by a tag (never an IP, nor its
-// hash), and /api/me tells each viewer their own tag: the remote is theirs when the two match. Comparing tags, not
-// the `couchRemote` flag, keeps a remote that just changed hands from flashing at its former holder while /api/me
-// is still on its way.
+// hash), and /api/me tells each viewer their own tag once: the remote is theirs when the two match. A remote changing
+// hands is then known to everyone at once from the live event alone, with no call to /api/me (lib/me).
 
 /** Whether this viewer holds the couch remote. `mine` is null until /api/me has answered: nobody is assumed to. */
 export const isRemoteMine = (holder: string | null | undefined, mine: string | null): boolean =>
