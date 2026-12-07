@@ -3,29 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { RoomId } from '@/config/rooms';
 import { type Dict, dictFor } from '@/i18n';
-import { refreshesMe } from './me';
+import { type Me, meAfter, playIdOf, refreshDelay, refreshesMe } from './me';
 import type { ChatMessage, LiveEvent, LiveSnapshot, ReactionBatch, RoomSettings } from './types';
-
-type Me = {
-  voteCooldownEndsAt: number | null;
-  skipped: boolean;
-  reported: boolean;
-  /** This viewer holds the stolen remote. */
-  remote: boolean;
-  /**
-   * Couch rooms: how the live picture names this viewer when they hold the remote. The remote is theirs when
-   * `state.remote.holder` is this tag (`isRemoteMine` in lib/couch), so it changing hands needs no call here. Null elsewhere.
-   */
-  couchTag: string | null;
-  /** Invite a friend: this viewer's code and progress in this room. Null in Twitch rooms. */
-  invite: { code: string; friends: number; need: number; boostEndsAt: number | null } | null;
-  /** Twitch rooms: this viewer's keep/change vote and pick in the current round. */
-  decided: 'keep' | 'change' | null;
-  picked: string | null;
-  /** Private rooms: this viewer is the streamer who made the room, and the password to show their chat. */
-  owner: boolean;
-  password: string | null;
-};
 
 type LiveCtx = {
   room: RoomId;
@@ -118,9 +97,17 @@ export function LiveProvider({
     document.documentElement.lang = settings.locale;
   }, [settings.locale]);
 
+  // Bumped each time a new play replaces the one on screen (not on the first one seen).
+  const playGen = useRef(0);
+
   const refreshMe = useCallback(async () => {
+    const gen = playGen.current;
     const res = await fetch(`/api/me?room=${room}`, { cache: 'no-store' }).catch(() => null);
-    if (res?.ok) setMe(await res.json());
+    if (!res?.ok) return;
+    const next = (await res.json()) as Me;
+    // A new play started while the answer was on its way: its skip/report marks may be the old play's, and the page
+    // already wiped them for the new one (meAfter).
+    setMe((m) => (gen === playGen.current ? next : { ...next, skipped: m.skipped, reported: m.reported }));
   }, [room]);
 
   useEffect(() => {
@@ -129,14 +116,40 @@ export function LiveProvider({
     let retry: ReturnType<typeof setTimeout> | null = null;
     let backoff = RECONNECT_MIN_MS;
     let closed = false;
+    let opened = false;
+    let meTimer: ReturnType<typeof setTimeout> | null = null;
+    // The play on screen as this page last heard it: undefined until the first snapshot.
+    let playId: number | null | undefined;
 
     const onSnapshot = (snap: LiveSnapshot) => {
       offset.current = snap.serverNow - Date.now();
     };
 
+    // The whole room hears the same event at the same moment: spread the /api/me calls it causes over the jitter
+    // window, and one pending call covers the next ones.
+    const refreshSoon = () => {
+      if (meTimer) return;
+      meTimer = setTimeout(() => {
+        meTimer = null;
+        refreshMe();
+      }, refreshDelay());
+    };
+
+    // What an event changes in this viewer's own state that the page can work out alone (a new play, the veto spent).
+    const trackMe = (e: LiveEvent) => {
+      const before = playId;
+      const after = playIdOf(e);
+      if (after === undefined && e.type !== 'steal') return;
+      if (after !== undefined) {
+        if (before !== undefined && after !== before) playGen.current++;
+        playId = after;
+      }
+      setMe((m) => meAfter(m, e, before));
+    };
+
     const startPolling = () => {
       if (poll) return;
-      refreshMe();
+      refreshSoon();
       poll = setInterval(async () => {
         const res = await fetch(`/api/state?room=${room}`, { cache: 'no-store' }).catch(() => null);
         // Closed, or the password changed: the server-rendered page shows what happened.
@@ -144,6 +157,7 @@ export function LiveProvider({
         if (!res?.ok) return;
         const snap = (await res.json()) as LiveSnapshot;
         onSnapshot(snap);
+        trackMe({ type: 'snapshot', data: snap });
         setState(snap);
       }, 5000);
     };
@@ -156,8 +170,11 @@ export function LiveProvider({
         backoff = RECONNECT_MIN_MS;
         if (poll) clearInterval(poll);
         poll = null;
-        // Back after an outage: cooldowns, skip/report marks and the invite may have moved meanwhile.
-        refreshMe();
+        // Back after an outage: cooldowns, skip/report marks and the invite may have moved meanwhile. A deploy drops
+        // every page at once and they all come back together, so a reconnect waits its turn; the first open doesn't.
+        if (opened) refreshSoon();
+        else refreshMe();
+        opened = true;
       };
       es.onmessage = (m) => {
         let e: LiveEvent;
@@ -168,7 +185,8 @@ export function LiveProvider({
         }
         if (e.type === 'snapshot') onSnapshot(e.data);
         if (e.type === 'closed') window.location.reload();
-        if (refreshesMe(e.type)) refreshMe();
+        trackMe(e);
+        if (refreshesMe(e)) refreshSoon();
         if (e.type === 'react') reactionListeners.current.forEach((fn) => fn(e.data));
         else if (e.type === 'chat') chatListeners.current.forEach((fn) => fn(e.data));
         else setState((s) => apply(s, e));
@@ -196,6 +214,7 @@ export function LiveProvider({
       es?.close();
       if (poll) clearInterval(poll);
       if (retry) clearTimeout(retry);
+      if (meTimer) clearTimeout(meTimer);
     };
   }, [room, refreshMe]);
 

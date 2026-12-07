@@ -58,6 +58,11 @@ export const MAX_STREAMS_PER_IP = 6;
 export const TICKER_STALE_MS = 10_000;
 /** From this many viewers, "on the couch" becomes "the couch is collapsing". */
 export const COUCH_COLLAPSE_AT = 1000;
+/**
+ * A live event the whole room hears at once (the stolen remote moving, a reconnect after a deploy) sends each page to
+ * /api/me after a random delay up to this long, so the server sees a trickle instead of a wall.
+ */
+export const ME_REFRESH_JITTER_MS = 2000;
 
 // Remote fight: the top two of the queue are this close, each with at least FIGHT_MIN_VOTES.
 export const FIGHT_MAX_GAP = 1;
