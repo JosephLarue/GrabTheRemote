@@ -40,10 +40,10 @@ describe('GET /api/state', () => {
     expect(Math.abs(res.body.serverNow - Date.now())).toBeLessThan(5000);
   });
 
-  it('dresses The Jungle as the Alliance or the Horde', async () => {
+  it('dresses The Jungle in its own look, on every visit', async () => {
     const seen = new Set<string>();
-    for (let i = 0; i < 20 && seen.size < 2; i++) seen.add((await state('jungle')).body.room.decor);
-    expect([...seen].sort()).toEqual(['alliance', 'horde']);
+    for (let i = 0; i < 10; i++) seen.add((await state('jungle')).body.room.decor);
+    expect([...seen]).toEqual(['jungle']);
   });
 
   it('rejects unknown rooms', async () => {

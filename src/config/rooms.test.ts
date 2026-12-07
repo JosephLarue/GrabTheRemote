@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitsRoomLanguage, isRoom, roomFromAcceptLanguage } from './rooms';
+import { DECORS, DECOR_INFO, ROOMS, ROOM_INFO, fitsRoomLanguage, isRoom, roomFromAcceptLanguage } from './rooms';
 
 describe('roomFromAcceptLanguage', () => {
   it('picks the first supported language', () => {
@@ -34,4 +34,16 @@ describe('fitsRoomLanguage', () => {
     expect(fitsRoomLanguage('it', 'es')).toBe(false);
   });
   it('lets anything into The Jungle', () => expect(fitsRoomLanguage('jungle', 'ja')).toBe(true));
+});
+
+describe('room looks', () => {
+  it('dresses The Jungle in its own decor', () => expect(ROOM_INFO.jungle.decor).toBe('jungle'));
+  it('gives every public room a decor of its own', () => {
+    for (const room of ROOMS) expect(DECOR_INFO[ROOM_INFO[room].decor]).toBeDefined();
+    expect(new Set(ROOMS.map((r) => ROOM_INFO[r].decor)).size).toBe(ROOMS.length);
+  });
+  it('keeps the Alliance and Horde looks for private rooms', () => {
+    expect(DECORS).toContain('alliance');
+    expect(DECORS).toContain('horde');
+  });
 });

@@ -112,20 +112,39 @@
   --muted: #ffd9d6;
 }
 
-/* The Jungle: big leaves, tiger-orange TV, lime glow */
+/* The Jungle: a tropical night. Monstera leaves and palm fronds on a deep green wall under a lime moonlight, a
+   sunset TV in tiger stripes, flamingo-pink neon for the drop shadows, lime for the glow (the furniture and the
+   fireflies are further down, in the components layer). Same by day and by night, so every variable the dark scheme
+   touches is pinned here. The art is inline SVG: no extra request, no flash of bare wall. */
 :root:has([data-room="jungle"]) {
-  --wall: #14532d;
-  --wall-pattern: #1c6638;
+  --wall: #06180f;
+  --wall-pattern: #0c3420;
   --wall-image:
-    radial-gradient(ellipse 30% 16% at 30% 30%, var(--wall-pattern) 98%, transparent),
-    radial-gradient(ellipse 16% 30% at 75% 70%, var(--wall-pattern) 98%, transparent);
-  --wall-size: 90px 90px;
-  --tv: #ff7a1a;
-  --tv-dark: #d65c00;
-  --glow: #b6ff3d;
-  --remote: #0b2e1a;
-  --remote-hi: #17452a;
-  --muted: #c9f2d3;
+    radial-gradient(ellipse 900px 520px at 50% -120px, rgba(198, 255, 61, 0.1), transparent 70%),
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='440' height='440'><defs><symbol id='l' viewBox='0 0 100 120' overflow='visible'><mask id='k'><rect x='-10' y='-10' width='120' height='140' fill='white'/><path d='M12 22L34 38M2 42L31 54M2 62L31 68M10 82L35 80M88 22L66 38M98 42L69 54M98 62L69 68M90 82L65 80' stroke='black' stroke-width='5' stroke-linecap='round'/><g fill='black'><ellipse cx='41' cy='24' rx='2.2' ry='3.6'/><ellipse cx='59' cy='24' rx='2.2' ry='3.6'/><ellipse cx='42' cy='64' rx='2.2' ry='3.6'/><ellipse cx='58' cy='64' rx='2.2' ry='3.6'/></g></mask><path d='M50 86Q53 104 49 119' fill='none' stroke='currentColor' stroke-width='4'/><path d='M50 86C40 96 16 100 8 84C0 68 2 40 14 24C26 8 42 3 50 0C58 3 74 8 86 24C98 40 100 68 92 84C84 100 60 96 50 86Z' mask='url(%23k)' fill='currentColor'/></symbol><symbol id='f' viewBox='0 0 200 60' overflow='visible'><path d='M0 30Q100 20 200 30M6 29q5 -19 24 -32M6 29q5 19 24 32M16 27q5 -20 25 -34M16 27q5 20 25 34M26 25q5 -21 26 -35M26 25q5 21 26 35M36 24q5 -22 27 -36M36 24q5 22 27 36M46 23q6 -22 28 -37M46 23q6 22 28 37M56 22q6 -23 28 -38M56 22q6 23 28 38M66 21q6 -23 28 -38M66 21q6 23 28 38M76 21q6 -23 28 -38M76 21q6 23 28 38M86 20q6 -23 28 -38M86 20q6 23 28 38M96 20q6 -22 28 -37M96 20q6 22 28 37M106 20q5 -22 27 -36M106 20q5 22 27 36M116 20q5 -21 26 -35M116 20q5 21 26 35M126 21q5 -20 25 -33M126 21q5 20 25 33M136 21q5 -19 23 -31M136 21q5 19 23 31M146 22q4 -17 22 -29M146 22q4 17 22 29M156 23q4 -16 20 -27M156 23q4 16 20 27M166 24q4 -14 18 -24M166 24q4 14 18 24M176 26q3 -12 16 -21M176 26q3 12 16 21M186 27q3 -10 13 -17M186 27q3 10 13 17' fill='none' stroke='currentColor' stroke-width='3' stroke-linecap='round'/></symbol></defs><use href='%23l' x='40' y='30' width='120' height='144' color='rgb(12,48,29)' transform='rotate(-25 100 102)'/><use href='%23l' x='40' y='470' width='120' height='144' color='rgb(12,48,29)' transform='rotate(-25 100 542)'/><use href='%23l' x='480' y='30' width='120' height='144' color='rgb(12,48,29)' transform='rotate(-25 540 102)'/><use href='%23l' x='480' y='470' width='120' height='144' color='rgb(12,48,29)' transform='rotate(-25 540 542)'/><use href='%23f' x='-210' y='60' width='230' height='69' color='rgb(10,40,24)' transform='rotate(35 -95 94.5)'/><use href='%23f' x='-210' y='500' width='230' height='69' color='rgb(10,40,24)' transform='rotate(35 -95 534.5)'/><use href='%23f' x='230' y='60' width='230' height='69' color='rgb(10,40,24)' transform='rotate(35 345 94.5)'/><use href='%23f' x='230' y='500' width='230' height='69' color='rgb(10,40,24)' transform='rotate(35 345 534.5)'/><use href='%23l' x='-160' y='-210' width='150' height='180' color='rgb(14,56,33)' transform='rotate(140 -85 -120)'/><use href='%23l' x='-160' y='230' width='150' height='180' color='rgb(14,56,33)' transform='rotate(140 -85 320)'/><use href='%23l' x='280' y='-210' width='150' height='180' color='rgb(14,56,33)' transform='rotate(140 355 -120)'/><use href='%23l' x='280' y='230' width='150' height='180' color='rgb(14,56,33)' transform='rotate(140 355 320)'/><use href='%23f' x='-10' y='-180' width='210' height='63' color='rgb(13,52,31)' transform='rotate(-40 95 -148.5)'/><use href='%23f' x='-10' y='260' width='210' height='63' color='rgb(13,52,31)' transform='rotate(-40 95 291.5)'/><use href='%23f' x='430' y='-180' width='210' height='63' color='rgb(13,52,31)' transform='rotate(-40 535 -148.5)'/><use href='%23f' x='430' y='260' width='210' height='63' color='rgb(13,52,31)' transform='rotate(-40 535 291.5)'/><use href='%23l' x='150' y='-140' width='90' height='108' color='rgb(10,40,24)' transform='rotate(70 195 -86)'/><use href='%23l' x='150' y='300' width='90' height='108' color='rgb(10,40,24)' transform='rotate(70 195 354)'/><use href='%23l' x='-110' y='-40' width='80' height='96' color='rgb(13,52,31)' transform='rotate(200 -70 8)'/><use href='%23l' x='-110' y='400' width='80' height='96' color='rgb(13,52,31)' transform='rotate(200 -70 448)'/><use href='%23l' x='330' y='-40' width='80' height='96' color='rgb(13,52,31)' transform='rotate(200 370 8)'/><use href='%23l' x='330' y='400' width='80' height='96' color='rgb(13,52,31)' transform='rotate(200 370 448)'/></svg>");
+  --wall-size: auto, 440px 440px;
+  --tv: #ff7426;
+  --tv-dark: #b8235f;
+  --tv-ink: #1f0612;
+  --ink: #08170e;
+  --cream: #fff3dc;
+  --muted: #b3e2c2;
+  --mint: #5dffb0;
+  --skip: #ff4433;
+  --report: #ffc629;
+  --glow: #c6ff3d;
+  --panel: #0b2717;
+  --panel-ink: #fff3dc;
+  --danger-ink: #ffb3a8;
+  --danger-panel-ink: #ffb3a8;
+  --remote: #05160d;
+  --remote-hi: #124429;
+  --edge: #020904;
+  --antenna: transparent;
+  --shade: #ff3cac;
+  --line: 3px;
+  --pop: 5px 5px 0 var(--shade);
+  --pop-sm: 3px 3px 0 var(--shade);
 }
 
 /* The Jungle, Alliance side: the tabard. WoW's Alliance blue (#1d3fa0 → #16275f) and gold (#e3b341 /
@@ -263,14 +282,6 @@
     --remote-hi: #241549;
     --panel: #1f1340;
     --shade: #9146ff;
-  }
-  :root:has([data-room="jungle"]) {
-    --wall: #082414;
-    --wall-pattern: #0e321c;
-    --remote: #08200f;
-    --remote-hi: #133a22;
-    --panel: #10351f;
-    --shade: #b6ff3d;
   }
 }
 
@@ -543,6 +554,139 @@ body {
   :root:has([data-room="horde"]) .remote-drawer {
     background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 40%);
     border-radius: 8px;
+  }
+
+  /* ---------------------------------------------------------------- The Jungle
+     Leaf-cut corners everywhere (round on one diagonal, sharp on the other). A sunset TV striped like a tiger's
+     flanks, with two monstera leaves growing out of it where the rabbit ears were. Behind the page, the night: the
+     canopy hangs into the window's top corners and fireflies drift. Both sit under the content, the body being its
+     own stacking context. */
+
+  :root:has([data-room="jungle"]) body {
+    isolation: isolate;
+  }
+  :root:has([data-room="jungle"]) body::before,
+  :root:has([data-room="jungle"]) body::after {
+    content: "";
+    position: fixed;
+    z-index: -1;
+    pointer-events: none;
+  }
+  /* fireflies */
+  :root:has([data-room="jungle"]) body::before {
+    inset: 0;
+    background-image:
+      radial-gradient(circle at 7% 24%, rgba(240, 255, 160, 0.95) 0 1.5px, rgba(198, 255, 61, 0.3) 3px, transparent 9px),
+      radial-gradient(circle at 16% 68%, rgba(240, 255, 160, 0.9) 0 1px, rgba(198, 255, 61, 0.3) 2.5px, transparent 7px),
+      radial-gradient(circle at 24% 41%, rgba(240, 255, 160, 0.8) 0 1px, rgba(198, 255, 61, 0.25) 2.5px, transparent 7px),
+      radial-gradient(circle at 33% 88%, rgba(240, 255, 160, 0.95) 0 1.5px, rgba(198, 255, 61, 0.3) 3px, transparent 9px),
+      radial-gradient(circle at 46% 14%, rgba(240, 255, 160, 0.85) 0 1px, rgba(198, 255, 61, 0.25) 2.5px, transparent 7px),
+      radial-gradient(circle at 57% 76%, rgba(240, 255, 160, 0.9) 0 1.5px, rgba(198, 255, 61, 0.3) 3px, transparent 9px),
+      radial-gradient(circle at 64% 33%, rgba(240, 255, 160, 0.8) 0 1px, rgba(198, 255, 61, 0.25) 2.5px, transparent 7px),
+      radial-gradient(circle at 72% 58%, rgba(240, 255, 160, 0.95) 0 1.5px, rgba(198, 255, 61, 0.3) 3px, transparent 9px),
+      radial-gradient(circle at 81% 19%, rgba(240, 255, 160, 0.9) 0 1px, rgba(198, 255, 61, 0.3) 2.5px, transparent 7px),
+      radial-gradient(circle at 88% 82%, rgba(240, 255, 160, 0.85) 0 1.5px, rgba(198, 255, 61, 0.25) 3px, transparent 9px),
+      radial-gradient(circle at 94% 47%, rgba(240, 255, 160, 0.9) 0 1px, rgba(198, 255, 61, 0.3) 2.5px, transparent 7px),
+      radial-gradient(circle at 3% 93%, rgba(240, 255, 160, 0.8) 0 1px, rgba(198, 255, 61, 0.25) 2.5px, transparent 7px);
+    animation: jungle-fireflies 7s ease-in-out infinite alternate;
+  }
+  /* the canopy, hanging into the top corners and swaying in the night breeze */
+  :root:has([data-room="jungle"]) body::after {
+    inset: -16px -16px auto;
+    height: min(60vw, 440px);
+    background:
+      url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'><defs><symbol id='l' viewBox='0 0 100 120' overflow='visible'><mask id='k'><rect x='-10' y='-10' width='120' height='140' fill='white'/><path d='M12 22L34 38M2 42L31 54M2 62L31 68M10 82L35 80M88 22L66 38M98 42L69 54M98 62L69 68M90 82L65 80' stroke='black' stroke-width='5' stroke-linecap='round'/><g fill='black'><ellipse cx='41' cy='24' rx='2.2' ry='3.6'/><ellipse cx='59' cy='24' rx='2.2' ry='3.6'/><ellipse cx='42' cy='64' rx='2.2' ry='3.6'/><ellipse cx='58' cy='64' rx='2.2' ry='3.6'/></g></mask><path d='M50 86Q53 104 49 119' fill='none' stroke='currentColor' stroke-width='4'/><path d='M50 86C40 96 16 100 8 84C0 68 2 40 14 24C26 8 42 3 50 0C58 3 74 8 86 24C98 40 100 68 92 84C84 100 60 96 50 86Z' mask='url(%23k)' fill='currentColor'/></symbol><symbol id='f' viewBox='0 0 200 60' overflow='visible'><path d='M0 30Q100 20 200 30M6 29q5 -19 24 -32M6 29q5 19 24 32M16 27q5 -20 25 -34M16 27q5 20 25 34M26 25q5 -21 26 -35M26 25q5 21 26 35M36 24q5 -22 27 -36M36 24q5 22 27 36M46 23q6 -22 28 -37M46 23q6 22 28 37M56 22q6 -23 28 -38M56 22q6 23 28 38M66 21q6 -23 28 -38M66 21q6 23 28 38M76 21q6 -23 28 -38M76 21q6 23 28 38M86 20q6 -23 28 -38M86 20q6 23 28 38M96 20q6 -22 28 -37M96 20q6 22 28 37M106 20q5 -22 27 -36M106 20q5 22 27 36M116 20q5 -21 26 -35M116 20q5 21 26 35M126 21q5 -20 25 -33M126 21q5 20 25 33M136 21q5 -19 23 -31M136 21q5 19 23 31M146 22q4 -17 22 -29M146 22q4 17 22 29M156 23q4 -16 20 -27M156 23q4 16 20 27M166 24q4 -14 18 -24M166 24q4 14 18 24M176 26q3 -12 16 -21M176 26q3 12 16 21M186 27q3 -10 13 -17M186 27q3 10 13 17' fill='none' stroke='currentColor' stroke-width='3' stroke-linecap='round'/></symbol></defs><use href='%23f' x='-40' y='40' width='380' height='114' color='rgb(16,70,40)' transform='rotate(28 150 97)'/><use href='%23l' x='-30' y='-60' width='200' height='240' color='rgb(20,84,48)' transform='rotate(160 70 60)'/><use href='%23f' x='-60' y='150' width='300' height='90' color='rgb(12,56,32)' transform='rotate(55 90 195)'/><use href='%23l' x='120' y='-70' width='130' height='156' color='rgb(14,62,36)' transform='rotate(200 185 8)'/></svg>") left top / auto 100% no-repeat,
+      url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'><g transform='matrix(-1 0 0 1 400 0)'><defs><symbol id='l' viewBox='0 0 100 120' overflow='visible'><mask id='k'><rect x='-10' y='-10' width='120' height='140' fill='white'/><path d='M12 22L34 38M2 42L31 54M2 62L31 68M10 82L35 80M88 22L66 38M98 42L69 54M98 62L69 68M90 82L65 80' stroke='black' stroke-width='5' stroke-linecap='round'/><g fill='black'><ellipse cx='41' cy='24' rx='2.2' ry='3.6'/><ellipse cx='59' cy='24' rx='2.2' ry='3.6'/><ellipse cx='42' cy='64' rx='2.2' ry='3.6'/><ellipse cx='58' cy='64' rx='2.2' ry='3.6'/></g></mask><path d='M50 86Q53 104 49 119' fill='none' stroke='currentColor' stroke-width='4'/><path d='M50 86C40 96 16 100 8 84C0 68 2 40 14 24C26 8 42 3 50 0C58 3 74 8 86 24C98 40 100 68 92 84C84 100 60 96 50 86Z' mask='url(%23k)' fill='currentColor'/></symbol><symbol id='f' viewBox='0 0 200 60' overflow='visible'><path d='M0 30Q100 20 200 30M6 29q5 -19 24 -32M6 29q5 19 24 32M16 27q5 -20 25 -34M16 27q5 20 25 34M26 25q5 -21 26 -35M26 25q5 21 26 35M36 24q5 -22 27 -36M36 24q5 22 27 36M46 23q6 -22 28 -37M46 23q6 22 28 37M56 22q6 -23 28 -38M56 22q6 23 28 38M66 21q6 -23 28 -38M66 21q6 23 28 38M76 21q6 -23 28 -38M76 21q6 23 28 38M86 20q6 -23 28 -38M86 20q6 23 28 38M96 20q6 -22 28 -37M96 20q6 22 28 37M106 20q5 -22 27 -36M106 20q5 22 27 36M116 20q5 -21 26 -35M116 20q5 21 26 35M126 21q5 -20 25 -33M126 21q5 20 25 33M136 21q5 -19 23 -31M136 21q5 19 23 31M146 22q4 -17 22 -29M146 22q4 17 22 29M156 23q4 -16 20 -27M156 23q4 16 20 27M166 24q4 -14 18 -24M166 24q4 14 18 24M176 26q3 -12 16 -21M176 26q3 12 16 21M186 27q3 -10 13 -17M186 27q3 10 13 17' fill='none' stroke='currentColor' stroke-width='3' stroke-linecap='round'/></symbol></defs><use href='%23f' x='-40' y='40' width='380' height='114' color='rgb(16,70,40)' transform='rotate(28 150 97)'/><use href='%23l' x='-30' y='-60' width='200' height='240' color='rgb(20,84,48)' transform='rotate(160 70 60)'/><use href='%23f' x='-60' y='150' width='300' height='90' color='rgb(12,56,32)' transform='rotate(55 90 195)'/><use href='%23l' x='120' y='-70' width='130' height='156' color='rgb(14,62,36)' transform='rotate(200 185 8)'/></g></svg>") right top / auto 100% no-repeat;
+    transform-origin: 50% 0;
+    animation: jungle-sway 9s ease-in-out infinite alternate;
+  }
+  @keyframes jungle-fireflies {
+    0% { opacity: 0.2; transform: translate(0, 0); }
+    30% { opacity: 1; }
+    55% { opacity: 0.45; transform: translate(12px, -16px); }
+    80% { opacity: 0.95; }
+    100% { opacity: 0.6; transform: translate(-8px, -30px); }
+  }
+  @keyframes jungle-sway {
+    from { transform: rotate(-0.6deg); }
+    to { transform: rotate(0.6deg) translateY(6px); }
+  }
+
+  :root:has([data-room="jungle"]) .tv {
+    background:
+      url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><path d='M0 4.5C6.3 3 10.5 7 14 8.5C8.4 10 4.2 10.5 0 9.5ZM100 9.5C94.3 8 90.6 12 87.4 13.5C92.4 15 96.2 15.5 100 14.5ZM0 17C4.5 15.5 7.5 19 10 20.5C6 21.5 3 22 0 21ZM100 22C96 20.5 93.3 24 91 25.5C94.6 26.5 97.3 27 100 26ZM0 28.3C7.2 26.8 12 31 16 32.5C9.6 34.3 4.8 34.8 0 33.8ZM100 33.3C93.5 31.8 89.2 36 85.6 37.5C91.4 39.3 95.7 39.8 100 38.8ZM0 42C5 40.5 8.3 44 11 45.5C6.6 46.5 3.3 47 0 46ZM100 47C95.5 45.5 92.6 49 90.1 50.5C94.1 51.5 97 52 100 51ZM0 53.5C6.8 52 11.3 56 15 57.5C9 59 4.5 59.5 0 58.5ZM100 58.5C93.9 57 89.9 61 86.5 62.5C91.9 64 96 64.5 100 63.5ZM0 66.3C4.1 64.8 6.8 68 9 69.5C5.4 70.3 2.7 70.8 0 69.8ZM100 71.3C96.4 69.8 93.9 73 91.9 74.5C95.1 75.3 97.6 75.8 100 74.8Z' fill='rgb(40,6,22)' fill-opacity='0.5'/></svg>") 0 0 / 100% 100% no-repeat,
+      linear-gradient(155deg, #ffb62e 0%, var(--tv) 42%, #ff3d8a 100%);
+    border-radius: 52px 18px;
+    /* lime on one side, a pink haze under it: the TV is the brightest thing in the jungle */
+    box-shadow:
+      10px 10px 0 var(--glow),
+      0 30px 90px -20px rgba(255, 60, 172, 0.6),
+      inset 6px 6px 0 rgba(255, 255, 255, 0.22),
+      inset -10px -10px 0 rgba(184, 35, 95, 0.55);
+  }
+  :root:has([data-room="jungle"]) .tv::before,
+  :root:has([data-room="jungle"]) .tv::after {
+    /* a monstera instead of rabbit ears, stems tucked into the top of the set */
+    top: auto;
+    bottom: calc(100% - 4px);
+    width: clamp(40px, 4.5vw, 50px);
+    height: auto;
+    aspect-ratio: 100 / 120;
+    border-radius: 0;
+    background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 120'><defs><linearGradient id='g' x1='0' y1='0' x2='0.6' y2='1'><stop offset='0' stop-color='rgb(150,240,90)'/><stop offset='0.5' stop-color='rgb(40,190,95)'/><stop offset='1' stop-color='rgb(12,110,60)'/></linearGradient><mask id='m'><rect x='-10' y='-10' width='120' height='140' fill='white'/><path d='M12 22L34 38M2 42L31 54M2 62L31 68M10 82L35 80M88 22L66 38M98 42L69 54M98 62L69 68M90 82L65 80' stroke='black' stroke-width='5' stroke-linecap='round'/><g fill='black'><ellipse cx='41' cy='24' rx='2.2' ry='3.6'/><ellipse cx='59' cy='24' rx='2.2' ry='3.6'/><ellipse cx='42' cy='64' rx='2.2' ry='3.6'/><ellipse cx='58' cy='64' rx='2.2' ry='3.6'/></g></mask></defs><path d='M50 86Q53 104 49 119' fill='none' stroke='rgb(2,9,4)' stroke-width='7' stroke-linecap='round'/><path d='M50 86Q53 104 49 119' fill='none' stroke='rgb(20,120,60)' stroke-width='3' stroke-linecap='round'/><g mask='url(%23m)'><path d='M50 86C40 96 16 100 8 84C0 68 2 40 14 24C26 8 42 3 50 0C58 3 74 8 86 24C98 40 100 68 92 84C84 100 60 96 50 86Z' fill='url(%23g)' stroke='rgb(2,9,4)' stroke-width='3'/><path d='M50 86Q48 50 50 9' fill='none' stroke='rgb(200,255,130)' stroke-opacity='0.7' stroke-width='2'/></g></svg>") center / contain no-repeat;
+  }
+  :root:has([data-room="jungle"]) .tv::before {
+    left: 38%;
+    transform: rotate(-30deg);
+  }
+  :root:has([data-room="jungle"]) .tv::after {
+    left: 54%;
+    transform: rotate(26deg) scaleX(-1);
+  }
+  :root:has([data-room="jungle"]) .tv-screen {
+    border-radius: 34px 12px;
+    box-shadow: 0 0 0 6px rgba(31, 6, 18, 0.55), 0 0 46px -2px var(--glow);
+  }
+  :root:has([data-room="jungle"]) .tv-knob {
+    border-radius: 50% 14%;
+    box-shadow: inset -4px -4px 0 rgba(0, 0, 0, 0.2), inset 3px 3px 0 rgba(255, 255, 255, 0.35);
+  }
+  :root:has([data-room="jungle"]) .panel,
+  :root:has([data-room="jungle"]) .card {
+    border-radius: 28px 8px;
+  }
+  :root:has([data-room="jungle"]) .panel {
+    /* moonlight on one corner, a flamingo glow on the other */
+    background-image:
+      radial-gradient(ellipse 80% 60% at 100% 0%, rgba(198, 255, 61, 0.08), transparent 70%),
+      radial-gradient(ellipse 70% 60% at 0% 100%, rgba(255, 60, 172, 0.09), transparent 70%);
+    box-shadow: var(--pop), inset 0 0 0 1px rgba(198, 255, 61, 0.12);
+  }
+  :root:has([data-room="jungle"]) .btn {
+    border-radius: 20px 6px;
+  }
+  :root:has([data-room="jungle"]) .remote-btn {
+    border-radius: 50% 14%;
+  }
+  :root:has([data-room="jungle"]) .sticker,
+  :root:has([data-room="jungle"]) .field {
+    border-radius: 14px 4px;
+  }
+  :root:has([data-room="jungle"]) .field {
+    background: #fff8ea;
+  }
+  :root:has([data-room="jungle"]) .remote {
+    border-radius: 40px 14px;
+  }
+  :root:has([data-room="jungle"]) .remote,
+  :root:has([data-room="jungle"]) .remote-handle {
+    background-image: linear-gradient(160deg, rgba(198, 255, 61, 0.08), transparent 45%);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root:has([data-room="jungle"]) body::before,
+    :root:has([data-room="jungle"]) body::after {
+      animation: none;
+    }
   }
 
   /* ---------------------------------------------------------------- the remote */
@@ -1261,4 +1405,24 @@ body {
   font-family: var(--font-wet-paint), Impact, sans-serif;
   font-weight: 400;
   letter-spacing: 0.02em;
+}
+/* The Jungle's lettering: a fat tropical-poster italic, headings lifted off the wall by a flamingo-pink shadow. */
+:root:has([data-room="jungle"]) .font-display {
+  font-family: var(--font-shrikhand), var(--font-bagel), system-ui, sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.015em;
+}
+:root:has([data-room="jungle"]) :is(h1, h2).font-display {
+  text-shadow: 0.08em 0.08em 0 var(--shade);
+}
+/* The chat goes dark with the room (the list carries Tailwind's bg-white and ink text, hence outside the layers). */
+:root:has([data-room="jungle"]) .chat-list {
+  background: #03100a;
+  color: var(--cream);
+  border-radius: 18px 6px;
+  scrollbar-color: var(--remote-hi) transparent;
+}
+:root:has([data-room="jungle"]) .chat-list::-webkit-scrollbar-thumb {
+  background: var(--remote-hi);
+  background-clip: padding-box;
 }
