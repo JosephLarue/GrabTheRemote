@@ -48,6 +48,8 @@ export type LiveSnapshot = {
   steal: { endsAt: number } | null;
   /** Twitch rooms only. */
   twitch: TwitchLive | null;
+  /** Couch rooms only: who holds the remote. */
+  remote: CouchRemote | null;
   /** The room's rules, themes and look. Public rooms get the site defaults. */
   room: RoomSettings;
 };
@@ -103,6 +105,12 @@ export type TwitchLive = {
   suggestions: TwitchChannel[];
 };
 
+/**
+ * The couch room's remote. `holder` is a tag the server derives from the holder's IP hash (never the IP, nor the hash
+ * itself), null when nobody is on the couch. Whether it's you comes from /api/me.
+ */
+export type CouchRemote = { holder: string | null };
+
 /** Reactions sent since the last batch: emoji → count. */
 export type ReactionBatch = Record<string, number>;
 
@@ -121,5 +129,6 @@ export type LiveEvent =
   | { type: 'react'; data: ReactionBatch }
   | { type: 'chat'; data: ChatMessage }
   | { type: 'twitch'; data: TwitchLive }
+  | { type: 'remote'; data: CouchRemote }
   | { type: 'room'; data: RoomSettings }
   | { type: 'closed'; data: null };

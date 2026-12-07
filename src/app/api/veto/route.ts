@@ -15,7 +15,7 @@ export const POST = handle(async (req: Request) => {
   const iph = ipHash(req.headers);
   await rateLimit('veto', iph, 10, 60);
   const body = (await req.json().catch(() => ({}))) as { room?: string };
-  const { room } = await openRoom(req, body.room, { kind: 'youtube' });
+  const { room } = await openRoom(req, body.room, { kind: 'pool' });
   if (!(await holdsRemote(room, iph))) throw noRemote();
 
   const outcome = await withLock(room, async () => {

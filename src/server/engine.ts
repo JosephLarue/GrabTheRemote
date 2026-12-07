@@ -2,8 +2,9 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import { FALLBACK_VIDEOS, STATIC_TRANSITION_MS } from '@/config/app';
-import { ROOMS, type RoomId, isTwitchRoom } from '@/config/rooms';
+import { ROOMS, type RoomId, isCouchRoom, isTwitchRoom } from '@/config/rooms';
 import type { NowPlaying, RoomRules, VideoMeta } from '@/lib/types';
+import { passCouchRemote } from './couch';
 import { db, schema } from './db/client';
 import { ApiError } from './http';
 import { K } from './keys';
@@ -108,17 +109,23 @@ async function fallbackPick(room: RoomId, rules: RoomRules, excludeId?: string):
 }
 
 /**
- * Ends the current play (if `reason` is given) and starts the next one: pool #1, else fallback.
- * Must run inside withLock.
+ * Ends the current play (if `reason` is given) and starts the next one: `chosen` when given (the couch remote's
+ * holder picked it, the caller already judged it), else pool #1, else fallback. The couch room has no pool, so
+ * without a pick it goes straight to the fallback. Must run inside withLock.
  */
-export async function advance(room: RoomId, reason: EndReason | null) {
+export async function advance(room: RoomId, reason: EndReason | null, chosen?: VideoMeta) {
   const prev = await getNowPlaying(room);
   if (prev && reason) await closePlay(prev, reason);
   if (prev) await redis().del(K.skipVotes(prev.playId), K.reportVotes(prev.playId));
 
   const settings = await roomSettings(room);
   if (!settings) return null;
-  const picked = await popBest(room, isPlayable(settings.rules));
+  // A hand-picked video counts as a pool pick with no votes: someone chose it, the fallback didn't.
+  const picked = chosen
+    ? { meta: chosen, votes: 0 }
+    : isCouchRoom(room)
+      ? null
+      : await popBest(room, isPlayable(settings.rules));
   const meta = picked?.meta ?? (await fallbackPick(room, settings.rules, prev?.video.id));
   if (!meta) {
     await redis().del(K.nowPlaying(room));
@@ -203,6 +210,16 @@ export async function closePrivateRoom(room: RoomId) {
   await publish(room, { type: 'closed', data: null });
 }
 
+/**
+ * Couch rooms: once the remote's holder has left the couch, hands it to someone still on it and tells the room.
+ * Must run inside withLock.
+ */
+export async function keepCouchRemote(room: RoomId, now = Date.now()) {
+  const passed = await passCouchRemote(room, now);
+  if (passed) await publish(room, { type: 'remote', data: passed });
+  return passed;
+}
+
 // ---------------------------------------------------------------- ticker
 
 const g = globalThis as unknown as { __ticker?: NodeJS.Timeout; __lastTickAt?: number };
@@ -235,6 +252,8 @@ async function tickTwitchRoom(room: RoomId, now: number) {
 
 async function tickRoom(room: RoomId, now: number) {
   if (isTwitchRoom(room)) return tickTwitchRoom(room, now);
+  // No queue and no stolen remote on the couch: one viewer holds the remote.
+  const couch = isCouchRoom(room);
   await withLock(
     room,
     async () => {
@@ -256,9 +275,10 @@ async function tickRoom(room: RoomId, now: number) {
           }
         }
         if (!next) nextAdvanceTry.set(room, now + ADVANCE_RETRY_MS);
-      } else if (np?.state === 'playing') {
+      } else if (np?.state === 'playing' && !couch) {
         await maybeStealRemote(room, now);
       }
+      if (couch) await keepCouchRemote(room, now);
 
       const slot = slotId(now);
       if (slot !== lastSlot.get(room)) {
@@ -270,9 +290,11 @@ async function tickRoom(room: RoomId, now: number) {
         });
       }
 
-      if (tickN % 30 === 0 && (await sweepPool(room, now)) > 0) await redis().set(K.poolDirty(room), '1');
-      if (await redis().getdel(K.poolDirty(room))) {
-        await publish(room, { type: 'pool', data: await poolForClients(room) });
+      if (!couch) {
+        if (tickN % 30 === 0 && (await sweepPool(room, now)) > 0) await redis().set(K.poolDirty(room), '1');
+        if (await redis().getdel(K.poolDirty(room))) {
+          await publish(room, { type: 'pool', data: await poolForClients(room) });
+        }
       }
 
       if (tickN % 2 === 0) {

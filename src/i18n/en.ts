@@ -50,6 +50,25 @@ export const en = {
     veto: 'Veto',
     vetoed: 'Vetoed. Power corrupts 😈',
   },
+  couch: {
+    title: 'Put something on',
+    intro: 'Paste a YouTube link and it plays for the whole couch, right now. No queue, no vote.',
+    play: 'Play it now',
+    playShort: 'Play!',
+    playing: 'Switching…',
+    played: 'On screen! The whole couch is watching your pick 📺',
+    looksGood: 'Looks good. Play it!',
+    you: '📺 You have the remote',
+    youHint: 'It stays yours while you watch. Leave the couch and it goes to someone else.',
+    someone: '🛋️ Someone else on the couch has the remote',
+    someoneHint: 'They pick what plays. When they leave, the remote goes to someone still watching.',
+    nobody: '🛋️ Nobody has the remote',
+    nobodyHint: 'It goes to someone on the couch any second now.',
+    popupTitle: '📺 You have the remote!',
+    popupBody: 'Paste a YouTube link and it plays for the whole couch, right now. It stays yours as long as you watch.',
+    popupPick: 'Pick a video',
+    close: 'Close',
+  },
   fight: {
     title: '⚔️ Remote fight',
     vs: 'vs',
@@ -228,6 +247,7 @@ export const en = {
     title: 'How it works',
     sync: 'Grab The Remote is a free watch party for YouTube. Each room has one shared screen: everyone sees the same video at the same second, in sync, with a live chat on the couch. No account, no sign-up, nothing to install.',
     vote: 'Paste a YouTube link to put it in the queue, or +1 what someone else picked. When the video ends, the pick with the most votes takes the screen. Half the room can skip a video, and a few reports hide it for good.',
+    couch: 'This couch has no queue and no vote: the remote goes to one viewer, drawn at random among those watching. They put on whatever they like, right away, and when they leave the remote goes to someone else on the couch. A few reports still hide a video for good.',
     rooms: 'Rooms by language: English, French, Spanish and Italian, plus the Jungle where anything goes and a Twitch room that votes on which stream to watch. Private rooms with a password are there for a watch party with friends.',
   },
   seo: {
@@ -336,6 +356,8 @@ export const en = {
     internal: 'The remote fell behind the couch. Try again in a sec.',
     network: 'Lost the signal. Check your connection and try again 📡',
     bad_room: "That room doesn't exist 🚪",
+    couch_room: 'Not on this couch: whoever holds the remote decides 🛋️',
+    not_holder: 'Nice try, but someone else is holding the remote 🛋️',
   },
 };
 

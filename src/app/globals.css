@@ -739,6 +739,17 @@ body {
       transform 320ms cubic-bezier(0.2, 1.25, 0.4, 1),
       visibility 0s linear 320ms;
   }
+  /* The header's room rail: below the desktop width it bleeds to the screen's edges, scrolls sideways and fades out
+     at both ends, so a cut-off room reads as "there's more" rather than as a broken layout. */
+  .room-rail {
+    scrollbar-width: thin;
+    scrollbar-color: var(--remote-hi) transparent;
+  }
+  @media (max-width: 1023.98px) {
+    .room-rail {
+      mask-image: linear-gradient(to right, transparent, black 1rem, black calc(100% - 1rem), transparent);
+    }
+  }
   /* A thin scrollbar in the remote's own colours: the default white track cut the remote in two. */
   .remote-drawer,
   .chat-list {

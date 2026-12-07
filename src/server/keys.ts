@@ -34,6 +34,8 @@ export const K = {
   /** When this period's remote gets stolen (ms), then whether it was drawn. */
   stealAt: (room: RoomId, period: number) => r(room, `steal:at:${period}`),
   stealDrawn: (room: RoomId, period: number) => r(room, `steal:drawn:${period}`),
+  /** Couch room: IP hash of the viewer holding the remote. */
+  couchHolder: (room: RoomId) => r(room, 'couch:holder'),
   /** Twitch room: the stream and phase (JSON), then per round: keep/change votes, pick votes, who picked. */
   twitch: (room: RoomId) => r(room, 'twitch'),
   twitchDirty: (room: RoomId) => r(room, 'twitch:dirty'),
