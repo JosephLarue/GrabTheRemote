@@ -1,4 +1,5 @@
-import { isTwitchRoom } from '@/config/rooms';
+import { isCouchRoom, isTwitchRoom } from '@/config/rooms';
+import { holdsCouchRemote } from '@/server/couch';
 import { handle, ok, openRoom } from '@/server/http';
 import { inviteStatus } from '@/server/invite';
 import { ipHash } from '@/server/ip';
@@ -16,11 +17,12 @@ export const GET = handle(async (req: Request) => {
   const { room, access } = await openRoom(req, new URL(req.url).searchParams.get('room'));
   const iph = ipHash(req.headers);
   const np = await getNowPlaying(room);
-  const [voteTtl, skipped, reported, remote, twitch, invite] = await Promise.all([
+  const [voteTtl, skipped, reported, remote, couchRemote, twitch, invite] = await Promise.all([
     redis().pttl(K.voteCd(room, iph)),
     np ? redis().sismember(K.skipVotes(np.playId), iph) : 0,
     np ? redis().sismember(K.reportVotes(np.playId), iph) : 0,
     holdsRemote(room, iph),
+    isCouchRoom(room) ? holdsCouchRemote(room, iph) : false,
     isTwitchRoom(room) ? myTwitchVotes(room, iph) : { decided: null, picked: null },
     isTwitchRoom(room) ? null : inviteStatus(room, iph),
   ]);
@@ -29,6 +31,7 @@ export const GET = handle(async (req: Request) => {
     skipped: skipped === 1,
     reported: reported === 1,
     remote,
+    couchRemote,
     invite,
     owner: access.owner,
     // The streamer shows it on stream: only they get it back.

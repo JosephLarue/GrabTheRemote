@@ -14,7 +14,7 @@ export const POST = handle(async (req: Request) => {
   const iph = ipHash(req.headers);
   await rateLimit('skip', iph, 10, 60);
   const body = (await req.json().catch(() => ({}))) as { room?: string; token?: string };
-  const { room, settings } = await openRoom(req, body.room, { kind: 'youtube' });
+  const { room, settings } = await openRoom(req, body.room, { kind: 'pool' });
   if (!settings.rules.skip) throw new ApiError(403, 'skip_off', 'The streamer turned the skip button off 🔴');
 
   const np = await getNowPlaying(room);

@@ -330,5 +330,6 @@ export const it: Dict = {
     internal: 'Il telecomando è caduto dietro il divano. Riprova tra un secondo.',
     network: 'Segnale perso. Controlla la connessione e riprova 📡',
     bad_room: 'Questa stanza non esiste 🚪',
+    couch_room: 'Non su questo divano: decide chi ha il telecomando 🛋️',
   },
 };

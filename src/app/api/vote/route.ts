@@ -25,7 +25,7 @@ export const POST = handle(async (req: Request) => {
   await rateLimit('vote', iph, 20, 60);
 
   const body = (await req.json().catch(() => ({}))) as { room?: string; url?: string; token?: string };
-  const { room, settings } = await openRoom(req, body.room, { kind: 'youtube' });
+  const { room, settings } = await openRoom(req, body.room, { kind: 'pool' });
   const { rules } = settings;
   const id = parseYouTubeId(body.url ?? '');
   if (!id) throw new ApiError(400, 'bad_url', "That's not a YouTube link we recognize 🤔");

@@ -21,6 +21,8 @@ Five screens, five crowds: 🇬🇧 **English** (`/en`), 🇫🇷 **Français** 
 
 Language rooms only refuse a video when YouTube says it's in another language; videos that don't declare a language get the benefit of the doubt. The Jungle takes anything.
 
+🛋️ **Parents' Couch** (`/parents-couch`, in English) works the other way round: no queue, no votes, no skip. One person on the couch holds the remote, drawn at random among the people watching; when they leave, it goes to someone else who's still there. What's on screen comes from the fallback picks (the room's most-watched videos, else the defaults).
+
 Landing on `/` takes you back to your last room, or to the one matching your browser language. The interface speaks the room's language (English in The Jungle); `/privacy`, `/legal` and `/admin` stay in English.
 
 ## 🔒 Private rooms (for streamers)

@@ -336,6 +336,7 @@ export const en = {
     internal: 'The remote fell behind the couch. Try again in a sec.',
     network: 'Lost the signal. Check your connection and try again 📡',
     bad_room: "That room doesn't exist 🚪",
+    couch_room: 'Not on this couch: whoever holds the remote decides 🛋️',
   },
 };
 

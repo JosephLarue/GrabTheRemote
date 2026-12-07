@@ -3,8 +3,9 @@
 // (The Jungle). `language` is its English name, for messages. `wall` and `tv` are its wallpaper and TV
 // colours (browser theme-color, share card); the rest of its look lives in globals.css under [data-room].
 // `kind` is what the room plays: YouTube videos the crowd queues up, or a Twitch stream the crowd keeps or changes.
+// A `couch` room plays YouTube without a queue: one viewer at a time holds the remote (server/couch).
 // Private rooms (`p-xxxxxx`) are created by streamers at runtime: their settings live in Redis (server/private-rooms).
-export const ROOMS = ['en', 'fr', 'es', 'it', 'jungle', 'twitch'] as const;
+export const ROOMS = ['en', 'fr', 'es', 'it', 'jungle', 'twitch', 'parents-couch'] as const;
 export type PublicRoomId = (typeof ROOMS)[number];
 export type PrivateRoomId = `p-${string}`;
 export type RoomId = PublicRoomId | PrivateRoomId;
@@ -12,7 +13,8 @@ export type RoomId = PublicRoomId | PrivateRoomId;
 /**
  * Looks a room can wear: CSS variables under `[data-room="<decor>"]` in globals.css. `wall` and `tv` are the
  * wallpaper and TV colours, for the share cards and the browser's theme colour. The first ones are the public
- * rooms' own; `alliance` and `horde` are extra looks for private rooms. All but `twitch` are open to private rooms.
+ * rooms' own; `alliance` and `horde` are extra looks for private rooms (the parents' couch borrows `alliance` until
+ * it gets a look of its own). All but `twitch` are open to private rooms.
  */
 export const DECORS = ['en', 'fr', 'es', 'it', 'jungle', 'alliance', 'horde'] as const;
 export type Decor = (typeof DECORS)[number] | 'twitch';
@@ -34,6 +36,8 @@ export const DECOR_INFO: Record<Decor, { name: string; emoji: string; wall: stri
 
 type RoomInfo = {
   kind: 'youtube' | 'twitch';
+  /** YouTube without a queue: nobody votes, the viewer the server handed the remote to decides. */
+  couch?: boolean;
   name: string;
   emoji: string;
   lang: string | null;
@@ -49,6 +53,15 @@ export const ROOM_INFO: Record<PublicRoomId, RoomInfo> = {
   it: { kind: 'youtube', name: 'Italiano', emoji: '🇮🇹', lang: 'it', language: 'Italian', decor: 'it' },
   jungle: { kind: 'youtube', name: 'The Jungle', emoji: '🌴', lang: null, language: null, decor: 'jungle' },
   twitch: { kind: 'twitch', name: 'Twitch', emoji: '🟣', lang: null, language: null, decor: 'twitch' },
+  'parents-couch': {
+    kind: 'youtube',
+    couch: true,
+    name: "Parents' Couch",
+    emoji: '🛋️',
+    lang: null,
+    language: null,
+    decor: 'alliance',
+  },
 };
 
 export const DEFAULT_ROOM: PublicRoomId = 'en';
@@ -66,6 +79,9 @@ export const isRoom = (s: unknown): s is RoomId => isPublicRoom(s) || isPrivateR
 
 /** Private rooms always play YouTube. */
 export const isTwitchRoom = (room: RoomId) => isPublicRoom(room) && ROOM_INFO[room].kind === 'twitch';
+
+/** The couch room has no queue: no votes, no skip, no stolen remote; one viewer holds the remote. */
+export const isCouchRoom = (room: RoomId) => isPublicRoom(room) && ROOM_INFO[room].couch === true;
 
 /**
  * Language rule: a language room only refuses videos YouTube says are in another language.

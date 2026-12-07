@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { DECORS, DECOR_INFO, ROOMS, ROOM_INFO, fitsRoomLanguage, isRoom, roomFromAcceptLanguage } from './rooms';
+import {
+  DECORS,
+  DECOR_INFO,
+  ROOMS,
+  ROOM_INFO,
+  fitsRoomLanguage,
+  isCouchRoom,
+  isRoom,
+  isTwitchRoom,
+  roomFromAcceptLanguage,
+} from './rooms';
 
 describe('roomFromAcceptLanguage', () => {
   it('picks the first supported language', () => {
@@ -13,6 +23,7 @@ describe('roomFromAcceptLanguage', () => {
     expect(roomFromAcceptLanguage('fr;q=0')).toBe('en');
   });
   it('never auto-picks The Jungle', () => expect(roomFromAcceptLanguage('*')).toBe('en'));
+  it("never auto-picks the parents' couch", () => expect(roomFromAcceptLanguage('en-US,en;q=0.9')).toBe('en'));
 });
 
 describe('isRoom', () => {
@@ -20,6 +31,16 @@ describe('isRoom', () => {
     expect(isRoom('jungle')).toBe(true);
     expect(isRoom('de')).toBe(false);
     expect(isRoom(undefined)).toBe(false);
+  });
+});
+
+describe('isCouchRoom', () => {
+  it("is the parents' couch only: a YouTube room without a queue", () => {
+    expect(ROOMS.filter(isCouchRoom)).toEqual(['parents-couch']);
+    expect(ROOM_INFO['parents-couch'].kind).toBe('youtube');
+    expect(isTwitchRoom('parents-couch')).toBe(false);
+    expect(isCouchRoom('p-abc123')).toBe(false);
+    expect(isRoom('parents-couch')).toBe(true);
   });
 });
 
