@@ -89,6 +89,18 @@ jobs:
             exit 1
           fi
 
+      # Next's build cache (Turbopack's compiled modules, fetch cache) in .next/cache. Exact hit when neither the
+      # dependencies nor the sources changed; otherwise the latest cache for the same lockfile, then any, and
+      # `next build` reuses what still applies. PR runs also restore from their base branch's caches.
+      - name: Next build cache
+        uses: actions/cache@v6
+        with:
+          path: .next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'postcss.config.mjs', 'tsconfig.json') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+            nextjs-${{ runner.os }}-
+
       - name: Build
         run: pnpm build
 
@@ -112,7 +124,11 @@ jobs:
           set -x
           curl -sf http://localhost:3000/api/health | grep -q '"ok":true'
           curl -sf http://localhost:3000/api/health | grep -q '"ticker":"ok"'
-          for room in en fr es it jungle parents-couch; do
+          # Every public room, read from the ROOMS const (scripts/rooms.ts): a new room is covered without editing
+          # this file. Twitch included: without TWITCH_CLIENT_ID it runs in dev mode and makes no network call.
+          rooms=$(pnpm -s rooms)
+          test -n "$rooms"
+          for room in $rooms; do
             cf -sf -o /dev/null "http://localhost:3000/$room"
             cf -sf "http://localhost:3000/api/state?room=$room" | grep -q '"serverNow"'
           done
