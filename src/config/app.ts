@@ -152,6 +152,8 @@ export const FALLBACK_VIDEOS = [
   'kffacxfA7G4',
   '9bZkp7q19f0',
 ];
+/** How long a room keeps its list of fallback candidates (its most-watched videos) before asking Postgres again. */
+export const FALLBACK_CACHE_TTL_S = 600;
 
 export const skipThreshold = (viewers: number) => Math.max(SKIP_MIN, Math.ceil(SKIP_RATIO * viewers));
 export const reportThreshold = (viewers: number) => Math.max(REPORT_MIN, Math.ceil(REPORT_RATIO * viewers));

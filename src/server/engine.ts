@@ -1,8 +1,9 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, ne, sql } from 'drizzle-orm';
-import { FALLBACK_VIDEOS, REPORT_CARD_S, SKIP_COOLDOWN_S, STATIC_TRANSITION_MS } from '@/config/app';
+import { FALLBACK_CACHE_TTL_S, FALLBACK_VIDEOS, REPORT_CARD_S, SKIP_COOLDOWN_S, STATIC_TRANSITION_MS } from '@/config/app';
 import { ROOMS, type RoomId, isCouchRoom, isTwitchRoom } from '@/config/rooms';
+import { shuffle } from '@/lib/shuffle';
 import type { LiveSnapshot, NowPlaying, RoomRules, VideoMeta } from '@/lib/types';
 import { passCouchRemote } from './couch';
 import { db, schema } from './db/client';
@@ -27,7 +28,7 @@ import { forgetPrivateRoom, privateRoomIds, touchPrivateRoom } from './private-r
 import { roomSettings, themeFor } from './room-settings';
 import { slotEndsAt, slotId, toTheme } from './themes';
 import { tickTwitch, twitchLive } from './twitch';
-import { getMeta, invalidateMeta, refreshStale, toCard } from './youtube';
+import { getMeta, getMetas, invalidateMeta, refreshStale, toCard } from './youtube';
 
 type EndReason = 'finished' | 'skipped' | 'reported' | 'admin' | 'vetoed';
 
@@ -84,8 +85,16 @@ export async function closePlay(np: NowPlaying, reason: EndReason) {
     .where(and(eq(schema.plays.id, np.playId), sql`${schema.plays.endedAt} is null`));
 }
 
-/** Random pick among the room's 50 most-watched clean videos, else the config fallbacks. */
-async function fallbackPick(room: RoomId, rules: RoomRules, excludeId?: string): Promise<VideoMeta | null> {
+/**
+ * The room's 50 most-watched clean videos, kept `FALLBACK_CACHE_TTL_S` in Redis: the aggregation over every play
+ * of the room runs once per period, not at every fallback (on the couch, that is every video's end). The list may
+ * be stale: a video banned or mass-reported since is filtered out by the caller from its fresh metadata
+ * (`banned`/`flagged`, `isPlayable`), so the admin actions need not drop the cache.
+ */
+async function fallbackCandidates(room: RoomId): Promise<string[]> {
+  const key = K.fallbackCache(room);
+  const hit = await redis().get(key);
+  if (hit) return JSON.parse(hit) as string[];
   const hall = await db()
     .select({ id: schema.plays.videoId })
     .from(schema.plays)
@@ -96,16 +105,35 @@ async function fallbackPick(room: RoomId, rules: RoomRules, excludeId?: string):
         eq(schema.videos.banned, false),
         eq(schema.videos.flagged, false),
         ne(schema.plays.endReason, 'reported'),
-        excludeId ? ne(schema.plays.videoId, excludeId) : undefined,
       ),
     )
     .groupBy(schema.plays.videoId)
     .orderBy(desc(sql`sum(${schema.plays.viewerSeconds})`))
     .limit(50);
-  const ids = hall.length ? hall.map((h) => h.id) : FALLBACK_VIDEOS.filter((id) => id !== excludeId);
-  for (const id of [...ids].sort(() => Math.random() - 0.5)) {
-    const meta = await getMeta(id, { allowFetch: true }).catch(() => null);
-    if (meta && (await isPlayable(rules)(meta))) return meta;
+  const ids = hall.map((h) => h.id);
+  await redis().set(key, JSON.stringify(ids), 'EX', FALLBACK_CACHE_TTL_S);
+  return ids;
+}
+
+/**
+ * Random pick among the room's most-watched clean videos (other than the one that just ended), else the config
+ * fallbacks. Metadata is read in one batch without quota; only the config fallbacks, when nothing from the room
+ * will do, may be fetched from YouTube (they may never have been played anywhere).
+ */
+async function fallbackPick(room: RoomId, rules: RoomRules, excludeId?: string): Promise<VideoMeta | null> {
+  const playable = isPlayable(rules);
+  const hall = (await fallbackCandidates(room)).filter((id) => id !== excludeId);
+  const metas = await getMetas(hall);
+  for (const id of shuffle(hall)) {
+    const meta = metas.get(id);
+    if (meta && !meta.banned && !meta.flagged && (await playable(meta))) return meta;
+  }
+
+  const config = FALLBACK_VIDEOS.filter((id) => id !== excludeId);
+  const known = await getMetas(config);
+  for (const id of shuffle(config)) {
+    const meta = known.get(id) ?? (await getMeta(id, { allowFetch: true }).catch(() => null));
+    if (meta && (await playable(meta))) return meta;
   }
   return null;
 }
