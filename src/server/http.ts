@@ -36,6 +36,13 @@ export function poolRoomOf(value: unknown): RoomId {
   return room;
 }
 
+/** A room where one viewer holds the remote: the couch routes. */
+export function couchRoomOf(value: unknown): RoomId {
+  const room = roomOf(value);
+  if (!isCouchRoom(room)) throw new ApiError(400, 'bad_room', 'No couch remote in this room 🚪');
+  return room;
+}
+
 /** A Twitch room. */
 export function twitchRoomOf(value: unknown): RoomId {
   const room = roomOf(value);
@@ -43,12 +50,12 @@ export function twitchRoomOf(value: unknown): RoomId {
   return room;
 }
 
-const NARROW = { youtube: youtubeRoomOf, pool: poolRoomOf, twitch: twitchRoomOf } as const;
+const NARROW = { youtube: youtubeRoomOf, pool: poolRoomOf, couch: couchRoomOf, twitch: twitchRoomOf } as const;
 
 /**
  * A room the caller may use: it exists, and for a private room they entered its password (or own it).
- * `kind` narrows to YouTube rooms, rooms with a crowd-voted queue (`pool`) or Twitch rooms; `owner` requires the
- * streamer who made the room.
+ * `kind` narrows to YouTube rooms, rooms with a crowd-voted queue (`pool`), couch rooms or Twitch rooms; `owner`
+ * requires the streamer who made the room.
  */
 export async function openRoom(
   req: Request,

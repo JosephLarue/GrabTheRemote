@@ -337,6 +337,7 @@ export const en = {
     network: 'Lost the signal. Check your connection and try again 📡',
     bad_room: "That room doesn't exist 🚪",
     couch_room: 'Not on this couch: whoever holds the remote decides 🛋️',
+    not_holder: 'Nice try, but someone else is holding the remote 🛋️',
   },
 };
 

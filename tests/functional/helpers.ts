@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { GET as getChat, POST as postChat } from '@/app/api/chat/route';
+import { POST as postCouchPlay } from '@/app/api/couch/play/route';
 import { GET as getMe } from '@/app/api/me/route';
 import { GET as getPreview } from '@/app/api/preview/route';
 import { POST as postReact } from '@/app/api/react/route';
@@ -91,6 +92,12 @@ export const report = (room: string, { viewer = 1, token = CAPTCHA_OK }: As = {}
 
 export const veto = (room: string, { viewer = 1 }: As = {}) =>
   call<ApiBody & { vetoed?: boolean }>(postVeto(post('/api/veto', { room }, viewer)));
+
+/** The couch remote's holder puts a video on screen. */
+export const couchPlay = (room: string, videoId: string, { viewer = 1, token = CAPTCHA_OK, url }: As & { url?: string } = {}) =>
+  call<ApiBody & { videoId?: string }>(
+    postCouchPlay(post('/api/couch/play', { room, url: url ?? `https://youtu.be/${videoId}`, token }, viewer)),
+  );
 
 export const claimInvite = (room: string, code: string, { viewer = 1 }: As = {}) =>
   call<ApiBody & { boosted?: boolean }>(postClaimInvite(post('/api/invite/claim', { room, code }, viewer)));
