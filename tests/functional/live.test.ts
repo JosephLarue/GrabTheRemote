@@ -6,7 +6,7 @@ import type { RoomId } from '@/config/rooms';
 import { K } from '@/server/keys';
 import { addVote } from '@/server/pool';
 import { redis } from '@/server/redis';
-import { bus, closeStreams, forgetSnapshot, publish, snapshot } from '@/server/state';
+import { bus, closeStreams, forgetSnapshot, publish, RESYNC, snapshot } from '@/server/state';
 import { getMeta } from '@/server/youtube';
 import { iphOf, seedVideo, state, tick, vid } from './helpers';
 
@@ -209,6 +209,57 @@ describe('GET /api/stream', () => {
     }
     // 8 draws out of 4001 values all equal: not by chance.
     expect(retries.size).toBeGreaterThan(1);
+  });
+
+  /** Reads the stream until it has sent `count` snapshots; returns the last one. */
+  async function nthSnapshot(reader: ReadableStreamDefaultReader<Uint8Array>, count: number) {
+    const snaps: { type: string; data: { pool: { id: string }[] } }[] = [];
+    let text = '';
+    while (snaps.length < count) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error(`stream ended after ${snaps.length} snapshot(s)`);
+      text += new TextDecoder().decode(value);
+      const frames = text.split('\n\n');
+      text = frames.pop()!;
+      for (const frame of frames) {
+        const data = /^data: (.*)$/m.exec(frame)?.[1];
+        if (data && JSON.parse(data).type === 'snapshot') snaps.push(JSON.parse(data));
+      }
+    }
+    return snaps[count - 1];
+  }
+  const listeners = () => [bus().listenerCount('en'), bus().listenerCount(RESYNC)];
+
+  it('sends the room afresh when the bus says it lost events, and leaves no listener behind once closed', async () => {
+    const before = listeners();
+    const ctl = new AbortController();
+    const reader = (await open(ctl.signal)).body!.getReader();
+    await nthSnapshot(reader, 1);
+    expect(listeners()).toEqual(before.map((n) => n + 1));
+
+    bus().emit(RESYNC);
+    expect(await nthSnapshot(reader, 1)).toMatchObject({ type: 'snapshot' });
+
+    ctl.abort();
+    await vi.waitFor(() => expect(listeners()).toEqual(before));
+  });
+
+  it('resyncs open streams once the Redis subscriber is back from a dropped connection', async () => {
+    const g = globalThis as unknown as { __redisSub?: Redis; __busListening?: boolean };
+    const ctl = new AbortController();
+    const reader = (await open(ctl.signal)).body!.getReader();
+    expect((await nthSnapshot(reader, 1)).data.pool).toEqual([]);
+    await vi.waitFor(() => expect(g.__busListening).toBe(true));
+
+    // Changed while the stream is open, with no event for it: only a new picture of the room shows it.
+    await seedVideo({ id: vid(1) });
+    await addVote('en', vid(1));
+    g.__redisSub!.disconnect(true);
+
+    const fresh = await nthSnapshot(reader, 1);
+    expect(fresh.data.pool.map((p) => p.id)).toEqual([vid(1)]);
+    expect(g.__busListening).toBe(true);
+    ctl.abort();
   });
 
   it('closes every open stream on shutdown, giving back presence and per-IP slots, and refuses new ones', async () => {
