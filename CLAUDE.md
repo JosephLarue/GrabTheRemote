@@ -30,7 +30,7 @@ pnpm env:decrypt | env:encrypt      # .env.local <-> .env.local.enc with .env.ke
 ```
 
 - Functional tests create/migrate a `gtr_test` database and use Redis db 15, wiping both before each test. `tests/functional/urls.ts` refuses a DB name not ending in `_test` or Redis db 0. Override with `TEST_DATABASE_URL` / `TEST_REDIS_URL`. They run route handlers in-process (import `POST` from `src/app/api/*/route.ts`), with `fetch` stubbed: Turnstile passes only for token `CAPTCHA_OK`, YouTube oEmbed 404s. Any other network call throws. Use `tests/functional/helpers.ts`: `seedVideo` to put metadata in Postgres (no API), `vote`/`skip`/`report`/`veto` as viewer N (each viewer is a distinct IP and cookie jar), `addViewers` for presence, `setTheme` to pin a theme, `playNext` to advance the room.
-- CI (`.github/workflows/ci.yml`) on PRs into `dev`/`main`: lint, unit, functional, migrate empty DB, **schema/drizzle sync check** (fails if `schema.ts` changed without a committed migration), build, typecheck, smoke test of `pnpm start`.
+- CI (`.github/workflows/ci.yml`) on PRs into `dev`/`main`: lint, unit, functional, migrate empty DB, **schema/drizzle sync check** (fails if `schema.ts` changed without a committed migration), build (`.next/cache` restored by `actions/cache`), typecheck, smoke test of `pnpm start` on every room of `ROOMS` (listed by `pnpm -s rooms`, so a new public room needs no workflow edit; `src/config/ci.test.ts` checks the workflow).
 - `DISABLE_TICKER=1` skips starting the playback ticker (see `src/instrumentation.ts`).
 
 ## Architecture
