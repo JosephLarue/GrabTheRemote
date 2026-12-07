@@ -1,10 +1,12 @@
 import type { Redis } from 'ioredis';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { GET as getStream } from '@/app/api/stream/route';
-import { MAX_STREAMS_PER_IP, PRESENCE_WINDOW_S } from '@/config/app';
+import { MAX_STREAMS_PER_IP, PRESENCE_WINDOW_S, SNAPSHOT_CACHE_MS } from '@/config/app';
+import type { RoomId } from '@/config/rooms';
 import { K } from '@/server/keys';
 import { addVote } from '@/server/pool';
 import { redis } from '@/server/redis';
+import { bus, forgetSnapshot, publish, snapshot } from '@/server/state';
 import { getMeta } from '@/server/youtube';
 import { iphOf, seedVideo, state, tick, vid } from './helpers';
 
@@ -69,6 +71,100 @@ describe('Redis connection', () => {
     const pending = [r.get('a'), r.get('b'), r.get('c')];
     expect(r.autoPipelineQueueSize).toBe(3);
     expect(await Promise.all(pending)).toEqual([null, null, null]);
+  });
+});
+
+describe('room snapshot', () => {
+  const g = globalThis as unknown as { __busListening?: boolean };
+  afterEach(() => vi.restoreAllMocks());
+  /** Builds of the room's snapshot so far: each one reads what's playing once. */
+  function countBuilds() {
+    const get = vi.spyOn(redis(), 'get');
+    return { builds: (room: RoomId = 'en') => get.mock.calls.filter(([key]) => key === K.nowPlaying(room)).length };
+  }
+  async function listening() {
+    bus();
+    await vi.waitFor(() => expect(g.__busListening).toBe(true));
+  }
+  /** Resolves once this process's bus has delivered an event for the room (and so dropped its picture). */
+  const hear = (room: 'en' | 'fr') => new Promise((r) => bus().once(room, r));
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const withoutClock = (snap: Awaited<ReturnType<typeof snapshot>>) => ({ ...snap, serverNow: 0 });
+
+  it('builds once for fifty concurrent callers, each stamped with its own clock', async () => {
+    await addVote('en', vid(1));
+    const spy = countBuilds();
+    const snaps = await Promise.all(Array.from({ length: 50 }, () => snapshot('en')));
+    expect(spy.builds()).toBe(1);
+    expect(new Set(snaps.map((s) => JSON.stringify(withoutClock(s)))).size).toBe(1);
+    // Another room is another picture.
+    await snapshot('fr');
+    expect(spy.builds()).toBe(1);
+    expect(spy.builds('fr')).toBe(1);
+  });
+
+  it('serves a recent picture from memory while the bus is heard, with a fresh serverNow', async () => {
+    await listening();
+    const spy = countBuilds();
+    const first = await snapshot('en');
+    await sleep(5);
+    const second = await snapshot('en');
+    expect(spy.builds()).toBe(1);
+    expect(second.serverNow).toBeGreaterThan(first.serverNow);
+    expect(withoutClock(second)).toEqual(withoutClock(first));
+
+    await sleep(SNAPSHOT_CACHE_MS + 50);
+    await snapshot('en');
+    expect(spy.builds()).toBe(2);
+  });
+
+  it('keeps nothing when the bus is not heard: concurrent callers share a build, the next one rebuilds', async () => {
+    await listening();
+    g.__busListening = false;
+    try {
+      const spy = countBuilds();
+      await Promise.all([snapshot('en'), snapshot('en')]);
+      await snapshot('en');
+      expect(spy.builds()).toBe(2);
+    } finally {
+      g.__busListening = true;
+    }
+  });
+
+  it('drops the picture on any event for the room, published here or by another process', async () => {
+    await listening();
+    const spy = countBuilds();
+    expect((await snapshot('en')).viewers).toBe(0);
+
+    // Another process: only the bus tells this one.
+    await redis().zadd(K.presence('en'), Date.now(), 'stream-1');
+    let heard = hear('en');
+    await redis().publish(K.events, `en|${JSON.stringify({ type: 'viewers', data: 1 })}`);
+    await heard;
+    expect((await snapshot('en')).viewers).toBe(1);
+    expect(spy.builds()).toBe(2);
+
+    // This process: dropped at once, even a build still in flight, which then answers only those already waiting.
+    // (The bus echoes the event back a moment later and drops whatever is kept then too: wait for it.)
+    await redis().zadd(K.presence('en'), Date.now(), 'stream-2');
+    forgetSnapshot('en');
+    const before = snapshot('en');
+    heard = hear('en');
+    await publish('en', { type: 'viewers', data: 2 });
+    const after = snapshot('en');
+    await heard;
+    expect((await after).viewers).toBe(2);
+    await before;
+    expect(spy.builds()).toBe(4);
+
+    // An event for another room leaves this one alone.
+    await snapshot('en');
+    const builds = spy.builds();
+    heard = hear('fr');
+    await publish('fr', { type: 'viewers', data: 0 });
+    await heard;
+    await snapshot('en');
+    expect(spy.builds()).toBe(builds);
   });
 });
 
