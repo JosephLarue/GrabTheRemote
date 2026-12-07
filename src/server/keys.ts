@@ -19,6 +19,8 @@ export const K = {
   /** Last chat messages (JSON), newest first; expires an hour after the last one. */
   chat: (room: RoomId) => r(room, 'chat'),
   hallCache: (room: RoomId, tab: string) => r(room, `hall:${tab}`),
+  /** The room's most-watched clean video ids (JSON array), the fallback's candidates; expires on its own. */
+  fallbackCache: (room: RoomId) => r(room, 'fallback'),
   /** IP hashes watching right now (score: last presence ping), so the stolen remote goes to someone here. */
   online: (room: RoomId) => r(room, 'online'),
   /** IP hashes that voted (score: last vote). */
