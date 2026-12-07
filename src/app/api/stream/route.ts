@@ -31,8 +31,7 @@ export async function GET(req: Request) {
   // A few tabs are fine; a bot holding hundreds of streams open is not. Counted before the stream exists,
   // so a refused caller never costs a subscription.
   const streamsKey = K.streams(iph);
-  const open = await redis().incr(streamsKey);
-  await redis().expire(streamsKey, STREAMS_TTL_S);
+  const [[, open]] = (await redis().multi().incr(streamsKey).expire(streamsKey, STREAMS_TTL_S).exec()) as [[null, number]];
   if (open > MAX_STREAMS_PER_IP) {
     await redis().decr(streamsKey);
     return Response.json({ error: 'rate_limited', message: 'Too many screens open at once 📺📺📺' }, { status: 429 });

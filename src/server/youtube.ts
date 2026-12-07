@@ -183,7 +183,8 @@ export async function getMeta(id: string, { allowFetch }: { allowFetch: boolean 
 
   const stale = meta && Date.now() - meta.statsFetchedAt > STALE_MS;
   if (meta && !(stale && allowFetch)) {
-    await cacheSet(meta);
+    // A cache hit is not written back: that was one more round trip per lookup, only to push the expiry.
+    if (!hit) await cacheSet(meta);
     return meta;
   }
   if (!allowFetch) return null;
@@ -204,6 +205,27 @@ export async function getMeta(id: string, { allowFetch }: { allowFetch: boolean 
   const fresh = await upsert(fetched);
   await cacheSet(fresh);
   return fresh;
+}
+
+/**
+ * `getMeta(id, { allowFetch: false })` for many ids at once, for the pool display: one MGET, then one Postgres
+ * query for whatever Redis doesn't hold (cached on the way out). Never spends quota; unknown ids are left out.
+ */
+export async function getMetas(ids: string[]): Promise<Map<string, VideoMeta>> {
+  const out = new Map<string, VideoMeta>();
+  if (ids.length === 0) return out;
+  const hits = await redis().mget(ids.map(K.ytCache));
+  const misses = ids.filter((id, i) => {
+    const hit = hits[i];
+    if (hit) out.set(id, JSON.parse(hit));
+    return !hit;
+  });
+  if (misses.length === 0) return out;
+  const rows = await db().select().from(schema.videos).where(inArray(schema.videos.id, misses));
+  const metas = rows.map(rowToMeta);
+  for (const m of metas) out.set(m.id, m);
+  await Promise.all(metas.map(cacheSet));
+  return out;
 }
 
 /** Batch-refreshes stale ids (≤50 per quota unit). Used by the ticker for pool candidates. */
