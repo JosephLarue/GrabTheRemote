@@ -12,12 +12,10 @@ export type RoomId = PublicRoomId | PrivateRoomId;
 /**
  * Looks a room can wear: CSS variables under `[data-room="<decor>"]` in globals.css. `wall` and `tv` are the
  * wallpaper and TV colours, for the share cards and the browser's theme colour. The first ones are the public
- * rooms' own; `alliance` and `horde` are the two faces of The Jungle. All but `twitch` are open to private rooms.
+ * rooms' own; `alliance` and `horde` are extra looks for private rooms. All but `twitch` are open to private rooms.
  */
 export const DECORS = ['en', 'fr', 'es', 'it', 'jungle', 'alliance', 'horde'] as const;
 export type Decor = (typeof DECORS)[number] | 'twitch';
-/** The Jungle's two looks, drawn at random on each visit. */
-export const FACTIONS = ['alliance', 'horde'] as const satisfies readonly Decor[];
 
 /** A look a private room may pick (every decor but the Twitch room's). */
 export type DecorPick = (typeof DECORS)[number];
@@ -28,7 +26,7 @@ export const DECOR_INFO: Record<Decor, { name: string; emoji: string; wall: stri
   fr: { name: 'Bistro', emoji: '🇫🇷', wall: '#6e1f3f', tv: '#ff9bb3' },
   es: { name: 'Azulejos', emoji: '🇪🇸', wall: '#1f4fb5', tv: '#ff8a3d' },
   it: { name: 'Trattoria', emoji: '🇮🇹', wall: '#b3343c', tv: '#ffe45c' },
-  jungle: { name: 'Jungle', emoji: '🌴', wall: '#14532d', tv: '#ff7a1a' },
+  jungle: { name: 'Jungle', emoji: '🌴', wall: '#06180f', tv: '#ff7426' },
   alliance: { name: 'Alliance', emoji: '⚜️', wall: '#16275f', tv: '#1d3fa0' },
   horde: { name: 'Horde', emoji: '🧟‍♂️', wall: '#3a0a0a', tv: '#8b0000' },
   twitch: { name: 'Twitch', emoji: '🟣', wall: '#1f1240', tv: '#9146ff' },
@@ -40,8 +38,8 @@ type RoomInfo = {
   emoji: string;
   lang: string | null;
   language: string | null;
-  /** The room's look; `faction` draws Alliance or Horde on each visit (see `decorOf`). */
-  decor: Decor | 'faction';
+  /** The room's look. */
+  decor: Decor;
 };
 
 export const ROOM_INFO: Record<PublicRoomId, RoomInfo> = {
@@ -49,7 +47,7 @@ export const ROOM_INFO: Record<PublicRoomId, RoomInfo> = {
   fr: { kind: 'youtube', name: 'Français', emoji: '🇫🇷', lang: 'fr', language: 'French', decor: 'fr' },
   es: { kind: 'youtube', name: 'Español', emoji: '🇪🇸', lang: 'es', language: 'Spanish', decor: 'es' },
   it: { kind: 'youtube', name: 'Italiano', emoji: '🇮🇹', lang: 'it', language: 'Italian', decor: 'it' },
-  jungle: { kind: 'youtube', name: 'The Jungle', emoji: '🌴', lang: null, language: null, decor: 'faction' },
+  jungle: { kind: 'youtube', name: 'The Jungle', emoji: '🌴', lang: null, language: null, decor: 'jungle' },
   twitch: { kind: 'twitch', name: 'Twitch', emoji: '🟣', lang: null, language: null, decor: 'twitch' },
 };
 
