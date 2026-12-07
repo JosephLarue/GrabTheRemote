@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { isCouchRoom } from '@/config/rooms';
 import { errorText } from '@/i18n';
 import { post } from '@/lib/api';
 import { beam } from '@/lib/fx';
@@ -44,8 +45,8 @@ export function Remote() {
   return (
     // The buttons only: the remote's body, live light and couch count are the RemoteDrawer's.
     <div className="flex flex-col items-center gap-6">
-      {/* A private room's streamer can turn either button off. */}
-      {settings.rules.skip && (
+      {/* A private room's streamer can turn either button off. The couch has no skip: its remote's holder decides. */}
+      {settings.rules.skip && !isCouchRoom(room) && (
         <div className="flex flex-col items-center gap-2">
           <button
             type="button"

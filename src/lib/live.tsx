@@ -13,6 +13,8 @@ type Me = {
   remote: boolean;
   /** Couch rooms: this viewer holds the remote. */
   couchRemote: boolean;
+  /** Couch rooms: how the live picture names this viewer when they hold the remote (lib/couch). Null elsewhere. */
+  couchTag: string | null;
   /** Invite a friend: this viewer's code and progress in this room. Null in Twitch rooms. */
   invite: { code: string; friends: number; need: number; boostEndsAt: number | null } | null;
   /** Twitch rooms: this viewer's keep/change vote and pick in the current round. */
@@ -95,6 +97,7 @@ export function LiveProvider({
     reported: false,
     remote: false,
     couchRemote: false,
+    couchTag: null,
     invite: null,
     decided: null,
     picked: null,
