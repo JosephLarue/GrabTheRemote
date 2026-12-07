@@ -71,3 +71,6 @@ export async function maybeStealRemote(room: RoomId, now: number) {
   p.drawn = true;
   if (await redis().set(K.stealDrawn(room, period), '1', 'EX', STEAL_EVERY_S * 2, 'NX')) await stealRemote(room, now);
 }
+
+/** Tests only: forgets each room's planned steal moment, so a test's clock doesn't carry into the next. */
+export const resetStealPlanForTests = () => plan.clear();

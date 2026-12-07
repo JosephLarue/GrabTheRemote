@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeEach, vi } from 'vitest';
 import { db } from '@/server/db/client';
+import { resetTickerForTests } from '@/server/engine';
 import { invalidateBlocklists } from '@/server/moderation';
 import { redis } from '@/server/redis';
 import { CAPTCHA_OK, clearCookies, setTheme } from './helpers';
@@ -37,6 +38,8 @@ beforeEach(async () => {
     sql`truncate plays, videos, banned_channels, blocked_keywords, theme_slots restart identity cascade`,
   );
   invalidateBlocklists();
+  // The ticker's in-process memory (retry times, theme slot, steal plan) would carry one test's clock into the next.
+  resetTickerForTests();
   clearCookies();
   // Themes are random; tests that need one set it explicitly.
   await setTheme(null);

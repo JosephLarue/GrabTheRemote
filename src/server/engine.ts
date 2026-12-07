@@ -22,7 +22,7 @@ import {
   viewerCount,
   voterBase,
 } from './state';
-import { maybeStealRemote } from './steal';
+import { maybeStealRemote, resetStealPlanForTests } from './steal';
 import { forgetPrivateRoom, privateRoomIds, touchPrivateRoom } from './private-rooms';
 import { roomSettings, themeFor } from './room-settings';
 import { slotEndsAt, slotId, toTheme } from './themes';
@@ -300,10 +300,11 @@ const nextAdvanceTry = new Map<RoomId, number>();
 const lastAdvanceError = new Map<RoomId, number>();
 /** Rooms whose previous tick is still running: each room skips its own late ticks, without blocking the others. */
 const ticking = new Set<RoomId>();
-const ADVANCE_RETRY_MS = 10_000;
+/** After an advance that put nothing on screen, the ticker leaves the room alone this long. */
+export const ADVANCE_RETRY_MS = 10_000;
 const ADVANCE_ERROR_LOG_EVERY_MS = 60_000;
 /** Viewer-seconds credit per tick is capped: a missing or ancient timestamp must not credit hours at once. */
-const ACCT_MAX_ELAPSED_MS = 30_000;
+export const ACCT_MAX_ELAPSED_MS = 30_000;
 
 /** Twitch rooms: the keep/change/pick state machine, plus the viewer count. No queue, no themes. */
 async function tickTwitchRoom(room: RoomId, now: number) {
@@ -429,8 +430,7 @@ async function tickRoomOnce(room: RoomId, now: number) {
   }
 }
 
-async function tick() {
-  const now = Date.now();
+async function tick(now = Date.now()) {
   g.__lastTickAt = now;
   try {
     tickN++;
@@ -440,6 +440,29 @@ async function tick() {
   } catch (e) {
     console.error('[ticker]', e);
   }
+}
+
+/**
+ * Tests only: runs one tick of every room as if the clock read `now`. With `n`, the tick is the `n`-th one, which
+ * picks the periodic branches it takes (`n % 2`: viewers, `% 4`: skip/report bars, `% 6`: viewer-seconds,
+ * `% 30`: pool sweep, `% 60`: private room expiry, `% 600`: stale metadata refresh); without it, the count goes on.
+ * Never called in production: `startTicker` keeps the real clock.
+ */
+export async function runTickForTests(now: number, { n }: { n?: number } = {}) {
+  if (n !== undefined) tickN = n - 1; // tick() counts itself first
+  await tick(now);
+}
+
+/**
+ * Tests only: forgets what this process remembers between ticks (tick count, theme slot sent, advance retry
+ * times, error log times, the stolen remote's plan), so one test's clock doesn't leak into the next.
+ */
+export function resetTickerForTests() {
+  tickN = 0;
+  lastSlot.clear();
+  nextAdvanceTry.clear();
+  lastAdvanceError.clear();
+  resetStealPlanForTests();
 }
 
 export function startTicker() {
