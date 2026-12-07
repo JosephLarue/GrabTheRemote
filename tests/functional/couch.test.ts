@@ -69,8 +69,9 @@ describe("the parents' couch remote", () => {
     // The live picture never carries the IP hash itself.
     expect(tag).not.toContain(iphOf(1));
 
-    expect((await me(COUCH, 1)).body.couchRemote).toBe(true);
-    expect((await me(COUCH, 2)).body.couchRemote).toBe(false);
+    // The holder's page finds its own tag in the live picture; anyone else's doesn't.
+    expect((await me(COUCH, 1)).body.couchTag).toBe(tag);
+    expect((await me(COUCH, 2)).body.couchTag).not.toBe(tag);
 
     // Someone else sits down: the remote stays put, and nobody hears about it.
     await watching(COUCH, 2);
@@ -88,8 +89,8 @@ describe("the parents' couch remote", () => {
     expect(await redis().get(K.couchHolder(COUCH))).toBe(iphOf(2));
     expect(events).toEqual([{ type: 'remote', data: { holder: holderTag(COUCH, iphOf(2)) } }]);
     expect((await state(COUCH)).body.remote).toEqual({ holder: holderTag(COUCH, iphOf(2)) });
-    expect((await me(COUCH, 1)).body.couchRemote).toBe(false);
-    expect((await me(COUCH, 2)).body.couchRemote).toBe(true);
+    expect((await me(COUCH, 1)).body.couchTag).not.toBe(holderTag(COUCH, iphOf(2)));
+    expect((await me(COUCH, 2)).body.couchTag).toBe(holderTag(COUCH, iphOf(2)));
     // Whoever left is off the couch for good: they can't be drawn again.
     expect(await redis().zscore(K.online(COUCH), iphOf(1))).toBeNull();
 
@@ -98,7 +99,8 @@ describe("the parents' couch remote", () => {
     expect(await remoteEvents(tickRemote)).toEqual([{ type: 'remote', data: { holder: null } }]);
     expect(await redis().exists(K.couchHolder(COUCH))).toBe(0);
     expect(await remoteEvents(tickRemote)).toEqual([]);
-    expect((await me(COUCH, 2)).body.couchRemote).toBe(false);
+    expect((await state(COUCH)).body.remote).toEqual({ holder: null });
+    expect((await me(COUCH, 2)).body.couchTag).not.toBeNull(); // still theirs to compare, but nobody is named
   });
 
   it("tells each viewer their own tag, so the page knows at once when the live picture names them", async () => {
@@ -130,8 +132,11 @@ describe("the parents' couch remote", () => {
 
   it('belongs to the couch room only', async () => {
     expect((await state('en')).body.remote).toBeNull();
-    expect((await me('en', 1)).body.couchRemote).toBe(false);
     expect((await me('en', 1)).body.couchTag).toBeNull();
+    expect((await me('jungle', 1)).body.couchTag).toBeNull();
+    expect((await me('twitch', 1)).body.couchTag).toBeNull();
+    // The flag the page no longer reads is gone: the tag is all it needs.
+    expect((await me(COUCH, 1)).body).not.toHaveProperty('couchRemote');
   });
 });
 
@@ -213,6 +218,21 @@ describe("the parents' couch remote plays what its holder picks", () => {
     await tickRemote();
     expect(await couchPlay(COUCH, vid(1))).toMatchObject({ status: 403, body: { error: 'not_holder' } });
     expect(await couchPlay(COUCH, vid(1), { viewer: 2 })).toMatchObject({ status: 200 });
+  });
+
+  it("says the remote is busy, not broken, while the room's lock is taken, and works once it's free", async () => {
+    const before = await couchWithHolder();
+    await seedVideo({ id: vid(1) });
+    // The ticker (or another instance) is in the middle of changing the room.
+    await redis().set(K.lockAdvance(COUCH), 'someone-else', 'PX', 10_000);
+
+    expect(await couchPlay(COUCH, vid(1))).toMatchObject({ status: 503, body: { error: 'busy' } });
+    expect((await state(COUCH)).body.nowPlaying?.playId).toBe(before.playId);
+    expect(await playsOf(vid(1))).toEqual([]);
+    expect(await redis().get(K.lockAdvance(COUCH))).toBe('someone-else');
+
+    await redis().del(K.lockAdvance(COUCH));
+    expect(await couchPlay(COUCH, vid(1))).toMatchObject({ status: 200, body: { ok: true, videoId: vid(1) } });
   });
 
   it('refuses a banned video, and leaves the screen alone', async () => {

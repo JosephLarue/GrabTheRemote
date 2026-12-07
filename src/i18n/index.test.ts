@@ -41,9 +41,16 @@ describe('errorText', () => {
     expect(errorText(fr, { error: 'wrong_language', message: 'x' }, { room: 'fr' })).toContain('en français');
   });
   it("translates the couch remote's refusals", () => {
-    for (const code of ['couch_room', 'not_holder'] as const) {
+    for (const code of ['couch_room', 'not_holder', 'busy'] as const) {
       expect(errorText(fr, { error: code, message: 'x' }, { room: 'parents-couch' })).toBe(fr.errors[code]);
     }
+  });
+  it('translates a busy remote in every language', () => {
+    for (const room of ['en', 'fr', 'es', 'it'] as const) {
+      const t = dict(room);
+      expect(errorText(t, { error: 'busy', message: 'x' }, { room })).toBe(t.errors.busy);
+    }
+    expect(dict('fr').errors.busy).not.toBe(dict('en').errors.busy);
   });
   it("falls back to the server message for codes it doesn't know", () => {
     expect(errorText(fr, { error: 'mystery', message: 'Server says' }, { room: 'fr' })).toBe('Server says');

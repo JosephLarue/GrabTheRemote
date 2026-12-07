@@ -1,11 +1,11 @@
-import { SKIP_COOLDOWN_S, VOTE_SETS_TTL_S, skipThreshold } from '@/config/app';
-import { advance, withLock } from '@/server/engine';
+import { VOTE_SETS_TTL_S, skipThreshold } from '@/config/app';
+import { applySkip, withLock } from '@/server/engine';
 import { ApiError, handle, ok, openRoom } from '@/server/http';
 import { ipHash } from '@/server/ip';
 import { K } from '@/server/keys';
 import { rateLimit } from '@/server/ratelimit';
 import { redis } from '@/server/redis';
-import { getNowPlaying, publish, skipState, viewerCount } from '@/server/state';
+import { getNowPlaying, publish, skipState, voterBase } from '@/server/state';
 import { verifyTurnstile } from '@/server/turnstile';
 
 export const dynamic = 'force-dynamic';
@@ -30,25 +30,16 @@ export const POST = handle(async (req: Request) => {
   if (!(await redis().sadd(K.skipVotes(np.playId), iph))) {
     throw new ApiError(409, 'already', 'You already smashed skip on this one 🔴');
   }
-  const viewers = await viewerCount(room);
-  const votes = await redis().scard(K.skipVotes(np.playId));
+  // One vote per IP hash, so the bar counts people watching, not their open tabs.
+  const [voters, votes] = await Promise.all([voterBase(room), redis().scard(K.skipVotes(np.playId))]);
   // The set normally dies with the play (advance deletes it); the TTL covers a room that is closed or
   // expires with the video still on screen.
   if (votes === 1) await redis().expire(K.skipVotes(np.playId), VOTE_SETS_TTL_S);
 
-  let skipped = false;
-  if (votes >= skipThreshold(viewers)) {
-    await withLock(room, async () => {
-      const cur = await getNowPlaying(room);
-      if (cur?.playId !== np.playId || cur.state !== 'playing') return;
-      if ((await redis().pttl(K.skipCd(room))) > 0) return;
-      await advance(room, 'skipped');
-      // Only a skip that happened starts the cooldown: a failed advance must not lock the button for 30 min.
-      await redis().set(K.skipCd(room), '1', 'EX', SKIP_COOLDOWN_S);
-      skipped = true;
-    });
-  }
+  // If the room stays locked (the ticker, another instance), the ticker applies the skip on one of its next
+  // passes: the votes are in, nothing is lost.
+  const skipped = votes >= skipThreshold(voters) && Boolean(await withLock(room, () => applySkip(room, np.playId)));
   const cur = await getNowPlaying(room);
-  await publish(room, { type: 'skip', data: await skipState(room, cur?.playId, viewers) });
+  await publish(room, { type: 'skip', data: await skipState(room, cur?.playId, voters) });
   return ok({ ok: true, skipped });
 });

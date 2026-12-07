@@ -66,7 +66,11 @@ export const touchPrivateRoom = (room: RoomId) => redis().expire(K.privateRoom(r
 
 export const privateRoomIds = async () => (await redis().smembers(K.privateRooms)) as PrivateRoomId[];
 
-/** Drops a room's id and live state. Its plays stay in Postgres (they're just rows with its id). */
+/**
+ * Drops a room's id and live state. Its plays stay in Postgres (they're just rows with its id). Every per-room
+ * key without a TTL must be listed here, or it outlives the room forever; the others (vote cooldowns, invites,
+ * stolen remote, hall cache, lock) expire on their own. Couch and Twitch keys only exist in public rooms.
+ */
 export async function forgetPrivateRoom(room: RoomId) {
   await redis().del(
     K.privateRoom(room),
@@ -74,9 +78,12 @@ export async function forgetPrivateRoom(room: RoomId) {
     K.pool(room),
     K.poolFirst(room),
     K.poolLast(room),
+    K.poolDirty(room),
+    K.skipCd(room),
     K.presence(room),
     K.online(room),
     K.voters(room),
+    K.acct(room),
     K.chat(room),
   );
   await redis().srem(K.privateRooms, room);

@@ -21,6 +21,7 @@ import {
   state,
   vid,
   vote,
+  watching,
 } from './helpers';
 
 const STREAMER = 1;
@@ -175,6 +176,32 @@ describe('private rooms', () => {
     const b = await room();
     await redis().del(K.privateRoom(b.id)); // what the idle TTL does
     expect(await state(b.id, STREAMER)).toMatchObject({ status: 404, body: { error: 'room_gone' } });
+  });
+
+  it('leaves no key behind once closed, and none without a TTL', async () => {
+    const { id } = await room(input(), 2, 3);
+    await playing(id); // pool, now playing, viewer-seconds clock, voters
+    await watching(id, 2);
+    await seedVideo({ id: vid(2) });
+    expect((await vote(id, vid(2), { viewer: 3 })).status).toBe(200); // a candidate left, the pool flagged dirty
+    const r = redis();
+    await r.set(K.skipCd(id), '1', 'EX', 60); // what a successful skip leaves (the threshold is skip.test's)
+    const live = [K.acct(id), K.poolDirty(id), K.skipCd(id), K.pool(id), K.nowPlaying(id), K.online(id), K.voters(id)];
+    expect(await r.exists(...live)).toBe(live.length);
+
+    expect((await control(id, 'close', { viewer: STREAMER })).status).toBe(200);
+
+    expect(await r.exists(...live, K.privateRoom(id))).toBe(0);
+    expect(await r.sismember(K.privateRooms, id)).toBe(0);
+    const keys: string[] = [];
+    let cursor = '0';
+    do {
+      const [next, batch] = await r.scan(cursor, 'MATCH', `room:${id}:*`, 'COUNT', 1000);
+      keys.push(...batch);
+      cursor = next;
+    } while (cursor !== '0');
+    const ttls = await Promise.all(keys.map(async (key) => [key, await r.ttl(key)] as const));
+    expect(ttls.filter(([, ttl]) => ttl === -1)).toEqual([]);
   });
 
   it('leaves the public rooms open to all', async () => {

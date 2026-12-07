@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { REPORT_CARD_S, REPORT_MIN } from '@/config/app';
+import type { RoomId } from '@/config/rooms';
+import { tickVotes, withLock } from '@/server/engine';
 import { hall } from '@/server/hall';
 import { K } from '@/server/keys';
 import { redis } from '@/server/redis';
-import { getNowPlaying } from '@/server/state';
-import { addViewers, me, playNext, playsOf, preview, report, seedVideo, state, vid, videoRow, vote } from './helpers';
+import { getNowPlaying, voterBase } from '@/server/state';
+import { addViewers, me, openTabs, playNext, playsOf, preview, report, seedVideo, state, vid, videoRow, vote } from './helpers';
 
 async function playing() {
   const id = await seedVideo({ id: vid(1) });
@@ -13,6 +15,13 @@ async function playing() {
   await playNext('en');
   return id;
 }
+
+/** The ticker's look at the skip and report bars (every 4 ticks), under the room's lock like the real one. */
+const tickerPass = (room: RoomId) =>
+  withLock(room, async () => {
+    const np = await getNowPlaying(room);
+    return np && tickVotes(room, np, await voterBase(room));
+  });
 
 describe('POST /api/report', () => {
   it('needs something on screen', async () => {
@@ -60,5 +69,36 @@ describe('POST /api/report', () => {
     expect((await state('en')).body.report.needed).toBe(7);
     for (let v = 1; v <= 6; v++) expect((await report('en', { viewer: v })).body.hidden).toBe(false);
     expect((await report('en', { viewer: 7 })).body.hidden).toBe(true);
+  });
+
+  it('counts people, not their open tabs', async () => {
+    await playing();
+    // 10 people with 6 tabs each: 60 streams would need 6 reports, 10 people need the floor of 5.
+    for (let v = 1; v <= 10; v++) await openTabs('en', v, 6);
+
+    const { viewers, report: r } = (await state('en')).body;
+    expect(viewers).toBe(60);
+    expect(r.needed).toBe(REPORT_MIN);
+    for (let v = 1; v < REPORT_MIN; v++) expect((await report('en', { viewer: v })).body.hidden).toBe(false);
+    expect((await report('en', { viewer: REPORT_MIN })).body.hidden).toBe(true);
+  });
+
+  it('leaves a report it could not apply (room locked) to the ticker, which hides the video once the lock is free', async () => {
+    const id = await playing();
+    for (let v = 1; v < REPORT_MIN; v++) await report('en', { viewer: v });
+    expect(await tickerPass('en')).toBeNull(); // below the bar, the ticker leaves the video alone
+
+    // Someone else (the ticker, another instance) holds the room's lock: the route gives up after ~2s.
+    await redis().set(K.lockAdvance('en'), 'someone-else', 'PX', 10_000);
+    expect(await report('en', { viewer: REPORT_MIN })).toMatchObject({ status: 200, body: { hidden: false } });
+    expect(await getNowPlaying('en')).toMatchObject({ state: 'playing', video: { id } });
+
+    await redis().del(K.lockAdvance('en'));
+    expect(await tickerPass('en')).toBe('reported');
+    expect(await getNowPlaying('en')).toMatchObject({ state: 'reported_card', video: { id } });
+    expect((await videoRow(id)).flagged).toBe(true);
+    expect(await playsOf(id)).toEqual([expect.objectContaining({ endReason: 'reported', reportVotes: REPORT_MIN })]);
+    expect((await state('jungle')).body.pool).toEqual([]);
+    expect(await tickerPass('en')).toBeNull(); // the card is up, nothing more to do
   });
 });

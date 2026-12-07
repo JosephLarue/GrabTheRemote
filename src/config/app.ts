@@ -51,6 +51,12 @@ export const UPSTREAM_TIMEOUT_MS = 5000;
 
 // Live state
 export const PRESENCE_WINDOW_S = 30;
+/**
+ * A room's snapshot is built once and handed to everyone who asks within this long (a deploy reconnects the whole
+ * room at once). Any live event for the room drops it sooner, so a new stream never starts from a picture older than
+ * the last event it could have missed.
+ */
+export const SNAPSHOT_CACHE_MS = 500;
 export const STATIC_TRANSITION_MS = 1200;
 /** Open SSE streams one IP may hold at once (a few tabs, not a bot farm). */
 export const MAX_STREAMS_PER_IP = 6;
@@ -58,6 +64,23 @@ export const MAX_STREAMS_PER_IP = 6;
 export const TICKER_STALE_MS = 10_000;
 /** From this many viewers, "on the couch" becomes "the couch is collapsing". */
 export const COUCH_COLLAPSE_AT = 1000;
+/**
+ * A live event the whole room hears at once (the stolen remote moving, a reconnect after a deploy) sends each page to
+ * /api/me after a random delay up to this long, so the server sees a trickle instead of a wall.
+ */
+export const ME_REFRESH_JITTER_MS = 2000;
+/** A page whose stream died for good reconnects after this long, doubled on each failure up to the max, ±jitter. */
+export const RECONNECT_MIN_MS = 3000;
+export const RECONNECT_MAX_MS = 30_000;
+/** Each reconnect delay is drawn this far either side of its nominal value (0.5 = ±50 %). */
+export const RECONNECT_JITTER = 0.5;
+/** While its stream is down, a page polls /api/state this often, starting at a random moment in the first period. */
+export const POLL_EVERY_MS = 5000;
+/** Each SSE stream tells its browser to retry after a random delay in this range (the `retry:` field). */
+export const SSE_RETRY_MIN_MS = 2000;
+export const SSE_RETRY_MAX_MS = 6000;
+/** On shutdown, how long the open SSE streams get to close and give back their presence before Redis goes. */
+export const STREAMS_CLOSE_TIMEOUT_MS = 1500;
 
 // Remote fight: the top two of the queue are this close, each with at least FIGHT_MIN_VOTES.
 export const FIGHT_MAX_GAP = 1;
@@ -129,6 +152,8 @@ export const FALLBACK_VIDEOS = [
   'kffacxfA7G4',
   '9bZkp7q19f0',
 ];
+/** How long a room keeps its list of fallback candidates (its most-watched videos) before asking Postgres again. */
+export const FALLBACK_CACHE_TTL_S = 600;
 
 export const skipThreshold = (viewers: number) => Math.max(SKIP_MIN, Math.ceil(SKIP_RATIO * viewers));
 export const reportThreshold = (viewers: number) => Math.max(REPORT_MIN, Math.ceil(REPORT_RATIO * viewers));
