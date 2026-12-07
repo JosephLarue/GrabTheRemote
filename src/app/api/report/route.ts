@@ -8,7 +8,7 @@ import { K } from '@/server/keys';
 import { removeCandidate } from '@/server/pool';
 import { rateLimit } from '@/server/ratelimit';
 import { redis } from '@/server/redis';
-import { getNowPlaying, publish, reportState, setNowPlaying, viewerCount } from '@/server/state';
+import { getNowPlaying, publish, reportState, setNowPlaying, voterBase } from '@/server/state';
 import { verifyTurnstile } from '@/server/turnstile';
 import { invalidateMeta } from '@/server/youtube';
 
@@ -28,13 +28,13 @@ export const POST = handle(async (req: Request) => {
   if (!(await redis().sadd(K.reportVotes(np.playId), iph))) {
     throw new ApiError(409, 'already', 'Already reported. The crowd has been notified 🚨');
   }
-  const viewers = await viewerCount(room);
-  const votes = await redis().scard(K.reportVotes(np.playId));
+  // One vote per IP hash, so the bar counts people watching, not their open tabs.
+  const [voters, votes] = await Promise.all([voterBase(room), redis().scard(K.reportVotes(np.playId))]);
   // Same as the skip set: advance deletes it, the TTL covers a room that closes with the video on screen.
   if (votes === 1) await redis().expire(K.reportVotes(np.playId), VOTE_SETS_TTL_S);
 
   let hidden = false;
-  if (votes >= reportThreshold(viewers)) {
+  if (votes >= reportThreshold(voters)) {
     await withLock(room, async () => {
       const cur = await getNowPlaying(room);
       if (cur?.playId !== np.playId || cur.state !== 'playing') return;
@@ -49,6 +49,6 @@ export const POST = handle(async (req: Request) => {
       hidden = true;
     });
   }
-  await publish(room, { type: 'report', data: await reportState(np.playId, viewers) });
+  await publish(room, { type: 'report', data: await reportState(np.playId, voters) });
   return ok({ ok: true, hidden });
 });

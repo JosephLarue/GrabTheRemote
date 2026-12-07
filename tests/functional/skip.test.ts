@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SKIP_COOLDOWN_S } from '@/config/app';
 import { hall, shameEntry } from '@/server/hall';
 import { getNowPlaying } from '@/server/state';
-import { addViewers, me, playNext, playsOf, seedVideo, skip, state, vid, vote } from './helpers';
+import { addViewers, me, openTabs, playNext, playsOf, seedVideo, skip, state, vid, vote } from './helpers';
 
 /** Puts `vid(1)` on screen in each room with `vid(2)` queued behind it. */
 async function playing(...rooms: ('en' | 'fr')[]) {
@@ -52,6 +52,19 @@ describe('POST /api/skip', () => {
 
     for (let v = 1; v <= 4; v++) expect((await skip('en', { viewer: v })).body.skipped).toBe(false);
     expect((await skip('en', { viewer: 5 })).body.skipped).toBe(true);
+  });
+
+  it('counts people, not their open tabs', async () => {
+    await playing('en');
+    await openTabs('en', 1, 6);
+    for (let v = 2; v <= 5; v++) await openTabs('en', v, 1);
+
+    const { viewers, skip: s } = (await state('en')).body;
+    expect(viewers).toBe(10); // the counter still shows streams
+    expect(s.needed).toBe(3); // half of 5 people, not 5 of 10 streams
+    expect((await skip('en', { viewer: 1 })).body.skipped).toBe(false);
+    expect((await skip('en', { viewer: 2 })).body.skipped).toBe(false);
+    expect((await skip('en', { viewer: 3 })).body.skipped).toBe(true);
   });
 
   it('does not count a vote when the captcha fails', async () => {
