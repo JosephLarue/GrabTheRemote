@@ -220,6 +220,21 @@ describe("the parents' couch remote plays what its holder picks", () => {
     expect(await couchPlay(COUCH, vid(1), { viewer: 2 })).toMatchObject({ status: 200 });
   });
 
+  it("says the remote is busy, not broken, while the room's lock is taken, and works once it's free", async () => {
+    const before = await couchWithHolder();
+    await seedVideo({ id: vid(1) });
+    // The ticker (or another instance) is in the middle of changing the room.
+    await redis().set(K.lockAdvance(COUCH), 'someone-else', 'PX', 10_000);
+
+    expect(await couchPlay(COUCH, vid(1))).toMatchObject({ status: 503, body: { error: 'busy' } });
+    expect((await state(COUCH)).body.nowPlaying?.playId).toBe(before.playId);
+    expect(await playsOf(vid(1))).toEqual([]);
+    expect(await redis().get(K.lockAdvance(COUCH))).toBe('someone-else');
+
+    await redis().del(K.lockAdvance(COUCH));
+    expect(await couchPlay(COUCH, vid(1))).toMatchObject({ status: 200, body: { ok: true, videoId: vid(1) } });
+  });
+
   it('refuses a banned video, and leaves the screen alone', async () => {
     const before = await couchWithHolder();
     await seedVideo({ id: vid(1), banned: true });

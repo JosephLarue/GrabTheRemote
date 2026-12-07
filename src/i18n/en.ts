@@ -358,6 +358,7 @@ export const en = {
     bad_room: "That room doesn't exist 🚪",
     couch_room: 'Not on this couch: whoever holds the remote decides 🛋️',
     not_holder: 'Nice try, but someone else is holding the remote 🛋️',
+    busy: 'Someone else is fiddling with the TV right now. Try again in a sec 🫳',
   },
 };
 

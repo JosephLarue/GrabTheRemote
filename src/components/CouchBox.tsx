@@ -25,6 +25,9 @@ type CouchCtx = {
   msg: { ok: boolean; text: string } | null;
 };
 
+/** Pause before putting a link on again after a `busy` refusal: the server already waited ~2s for the room. */
+const COUCH_BUSY_RETRY_MS = 500;
+
 const Ctx = createContext<CouchCtx | null>(null);
 
 function useCouch() {
@@ -47,13 +50,21 @@ export function CouchProvider({ children }: { children: React.ReactNode }) {
       setBusy(true);
       setMsg(null);
       try {
-        const token = await getToken();
-        const res = await post<{ videoId: string }>('/api/couch/play', { room, url: target, token });
+        const attempt = async () =>
+          post<{ videoId: string }>('/api/couch/play', { room, url: target, token: await getToken() });
+        let res = await attempt();
+        // The room was busy changing the picture (the ticker, another click): nothing happened, so try once more,
+        // with a fresh captcha token since the first one was spent.
+        if (!res.ok && res.err.error === 'busy') {
+          await new Promise((r) => setTimeout(r, COUCH_BUSY_RETRY_MS));
+          res = await attempt();
+        }
         if (res.ok) {
           setMsg({ ok: true, text: t.couch.played });
           return true;
         }
         setMsg({ ok: false, text: errorText(t, res.err, { room, rules }) });
+        if (res.err.error === 'busy') return false;
         // Refused as not the holder: the remote may have moved, or this viewer's tag with their connection.
         refreshMe();
         return false;

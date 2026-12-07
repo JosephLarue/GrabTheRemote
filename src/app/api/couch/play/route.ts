@@ -51,11 +51,13 @@ export const POST = handle(async (req: Request) => {
     // A reported card was already closed as 'reported' when the threshold was hit.
     return (await advance(room, np?.state === 'playing' ? 'skipped' : null, meta)) ? 'played' : null;
   });
+  if (outcome === undefined) {
+    // The room's lock stayed busy (the ticker or another request held it): nothing changed, a retry will do.
+    throw new ApiError(503, 'busy', 'Someone else is fiddling with the TV right now. Try again in a sec 🫳');
+  }
   if (outcome === 'gone') throw notHolder();
   if (outcome === 'same') throw nowPlaying();
-  if (outcome !== 'played') {
-    // The room's lock stayed busy (the ticker or another request held it): nothing changed, try again.
-    throw new ApiError(503, 'internal', 'The remote fell behind the couch. Try again in a sec.');
-  }
+  // advance() found no settings for the room: not something a retry fixes.
+  if (outcome !== 'played') throw new ApiError(503, 'internal', 'The remote fell behind the couch. Try again in a sec.');
   return ok({ ok: true, videoId: id });
 });
