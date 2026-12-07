@@ -112,7 +112,7 @@ jobs:
           set -x
           curl -sf http://localhost:3000/api/health | grep -q '"ok":true'
           curl -sf http://localhost:3000/api/health | grep -q '"ticker":"ok"'
-          for room in en fr es it jungle; do
+          for room in en fr es it jungle parents-couch; do
             cf -sf -o /dev/null "http://localhost:3000/$room"
             cf -sf "http://localhost:3000/api/state?room=$room" | grep -q '"serverNow"'
           done

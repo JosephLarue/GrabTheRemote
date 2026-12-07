@@ -1,6 +1,6 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
-import { isRoom, isTwitchRoom, type RoomId } from '@/config/rooms';
+import { isCouchRoom, isRoom, isTwitchRoom, type RoomId } from '@/config/rooms';
 import type { RoomSettings } from '@/lib/types';
 import { type Access, accessOf, requestCookie } from './private-rooms';
 import { roomSettings } from './room-settings';
@@ -29,6 +29,13 @@ export function youtubeRoomOf(value: unknown): RoomId {
   return room;
 }
 
+/** A room with a queue the crowd votes into: the vote, skip and veto routes. Not the couch room, nor Twitch rooms. */
+export function poolRoomOf(value: unknown): RoomId {
+  const room = youtubeRoomOf(value);
+  if (isCouchRoom(room)) throw new ApiError(400, 'couch_room', 'Not on this couch: whoever holds the remote decides 🛋️');
+  return room;
+}
+
 /** A Twitch room. */
 export function twitchRoomOf(value: unknown): RoomId {
   const room = roomOf(value);
@@ -36,16 +43,19 @@ export function twitchRoomOf(value: unknown): RoomId {
   return room;
 }
 
+const NARROW = { youtube: youtubeRoomOf, pool: poolRoomOf, twitch: twitchRoomOf } as const;
+
 /**
  * A room the caller may use: it exists, and for a private room they entered its password (or own it).
- * `kind` narrows to YouTube or Twitch rooms; `owner` requires the streamer who made the room.
+ * `kind` narrows to YouTube rooms, rooms with a crowd-voted queue (`pool`) or Twitch rooms; `owner` requires the
+ * streamer who made the room.
  */
 export async function openRoom(
   req: Request,
   value: unknown,
-  opts: { kind?: 'youtube' | 'twitch'; owner?: boolean } = {},
+  opts: { kind?: keyof typeof NARROW; owner?: boolean } = {},
 ): Promise<{ room: RoomId; settings: RoomSettings; access: Access }> {
-  const room = opts.kind === 'youtube' ? youtubeRoomOf(value) : opts.kind === 'twitch' ? twitchRoomOf(value) : roomOf(value);
+  const room = opts.kind ? NARROW[opts.kind](value) : roomOf(value);
   const access = await accessOf(room, requestCookie(req));
   const settings = access.exists ? await roomSettings(room) : null;
   if (!settings) throw new ApiError(404, 'room_gone', 'This room is closed 🚪');

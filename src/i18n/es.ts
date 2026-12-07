@@ -330,5 +330,6 @@ export const es: Dict = {
     internal: 'El mando se ha caído detrás del sofá. Inténtalo en un segundo.',
     network: 'Se perdió la señal. Revisa tu conexión e inténtalo otra vez 📡',
     bad_room: 'Esa sala no existe 🚪',
+    couch_room: 'En este sofá no: decide quien tiene el mando 🛋️',
   },
 };

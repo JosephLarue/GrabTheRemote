@@ -330,5 +330,6 @@ export const fr: Dict = {
     internal: 'La télécommande est tombée derrière le canapé. Réessaie dans une seconde.',
     network: 'Plus de signal. Vérifie ta connexion et réessaie 📡',
     bad_room: "Cette room n'existe pas 🚪",
+    couch_room: "Pas sur ce canapé : c'est celui qui a la télécommande qui décide 🛋️",
   },
 };

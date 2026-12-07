@@ -11,6 +11,8 @@ type Me = {
   reported: boolean;
   /** This viewer holds the stolen remote. */
   remote: boolean;
+  /** Couch rooms: this viewer holds the remote. */
+  couchRemote: boolean;
   /** Invite a friend: this viewer's code and progress in this room. Null in Twitch rooms. */
   invite: { code: string; friends: number; need: number; boostEndsAt: number | null } | null;
   /** Twitch rooms: this viewer's keep/change vote and pick in the current round. */
@@ -61,6 +63,8 @@ function apply(s: LiveSnapshot | null, e: LiveEvent): LiveSnapshot | null {
       return { ...s, steal: e.data };
     case 'twitch':
       return { ...s, twitch: e.data };
+    case 'remote':
+      return { ...s, remote: e.data };
     case 'room':
       return { ...s, room: e.data };
     case 'closed':
@@ -90,6 +94,7 @@ export function LiveProvider({
     skipped: false,
     reported: false,
     remote: false,
+    couchRemote: false,
     invite: null,
     decided: null,
     picked: null,
@@ -159,7 +164,8 @@ export function LiveProvider({
         }
         if (e.type === 'snapshot') onSnapshot(e.data);
         if (e.type === 'closed') window.location.reload();
-        if (e.type === 'nowplaying' || e.type === 'steal') refreshMe();
+        // The couch remote changed hands: only /api/me knows whether it's this viewer's now.
+        if (e.type === 'nowplaying' || e.type === 'steal' || e.type === 'remote') refreshMe();
         if (e.type === 'react') reactionListeners.current.forEach((fn) => fn(e.data));
         else if (e.type === 'chat') chatListeners.current.forEach((fn) => fn(e.data));
         else setState((s) => apply(s, e));

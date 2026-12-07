@@ -7,6 +7,7 @@ describe('localeOf', () => {
     expect(localeOf('fr')).toBe('fr');
     expect(localeOf('it')).toBe('it');
     expect(localeOf('jungle')).toBe('en');
+    expect(localeOf('parents-couch')).toBe('en');
   });
 });
 

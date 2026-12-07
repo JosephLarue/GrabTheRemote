@@ -136,6 +136,7 @@ export const me = (room: string, viewer = 1) =>
     skipped: boolean;
     reported: boolean;
     remote: boolean;
+    couchRemote: boolean;
     invite: { code: string; friends: number; need: number; boostEndsAt: number | null } | null;
     decided: string | null;
     picked: string | null;
