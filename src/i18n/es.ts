@@ -331,5 +331,6 @@ export const es: Dict = {
     network: 'Se perdió la señal. Revisa tu conexión e inténtalo otra vez 📡',
     bad_room: 'Esa sala no existe 🚪',
     couch_room: 'En este sofá no: decide quien tiene el mando 🛋️',
+    not_holder: 'Buen intento, pero el mando lo tiene otra persona 🛋️',
   },
 };

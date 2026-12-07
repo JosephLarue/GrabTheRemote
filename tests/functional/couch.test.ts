@@ -8,7 +8,7 @@ import { K } from '@/server/keys';
 import { addVote } from '@/server/pool';
 import { redis } from '@/server/redis';
 import { bus } from '@/server/state';
-import { iphOf, me, playNext, playsOf, seedVideo, skip, state, veto, vid, vote, watching } from './helpers';
+import { couchPlay, iphOf, me, playNext, playsOf, seedVideo, skip, state, veto, vid, vote, watching } from './helpers';
 
 // The parents' couch: no queue, one remote. The server hands it to someone watching and passes it on when they leave.
 
@@ -20,8 +20,8 @@ const tickRemote = () => withLock(COUCH, () => keepCouchRemote(COUCH));
 /** The viewer's last presence ping is older than the window: they left the couch. */
 const left = (viewer: number) => redis().zadd(K.online(COUCH), Date.now() - (PRESENCE_WINDOW_S + 5) * 1000, iphOf(viewer));
 
-/** `remote` events the room's live stream sends while `fn` runs. */
-async function remoteEvents(fn: () => Promise<unknown>) {
+/** Events the room's live stream sends while `fn` runs. */
+async function liveEvents(fn: () => Promise<unknown>) {
   const events: LiveEvent[] = [];
   const on = (msg: string) => events.push(JSON.parse(msg));
   bus().on(COUCH, on);
@@ -32,7 +32,20 @@ async function remoteEvents(fn: () => Promise<unknown>) {
   } finally {
     bus().off(COUCH, on);
   }
-  return events.filter((e) => e.type === 'remote');
+  return events;
+}
+
+/** `remote` events the room's live stream sends while `fn` runs. */
+const remoteEvents = async (fn: () => Promise<unknown>) => (await liveEvents(fn)).filter((e) => e.type === 'remote');
+
+/** Something on screen (a fallback), and viewer 1 holding the remote. */
+async function couchWithHolder() {
+  for (const id of FALLBACK_VIDEOS) await seedVideo({ id });
+  const before = await playNext(COUCH);
+  await watching(COUCH, 1);
+  await tickRemote();
+  expect(await redis().get(K.couchHolder(COUCH))).toBe(iphOf(1));
+  return before!;
 }
 
 afterAll(async () => {
@@ -133,5 +146,74 @@ describe("the parents' couch has no queue", () => {
     const { status, body } = await state(COUCH);
     expect(status).toBe(200);
     expect(body.room).toMatchObject({ name: "Parents' Couch", private: false, locale: 'en', decor: 'alliance' });
+  });
+});
+
+describe("the parents' couch remote plays what its holder picks", () => {
+  it('puts the video on screen at once, cutting what was playing', async () => {
+    const before = await couchWithHolder();
+    await seedVideo({ id: vid(1) });
+
+    let res: Awaited<ReturnType<typeof couchPlay>> | undefined;
+    const events = await liveEvents(async () => (res = await couchPlay(COUCH, vid(1))));
+    expect(res).toEqual({ status: 200, body: { ok: true, videoId: vid(1) } });
+
+    const { nowPlaying } = (await state(COUCH)).body;
+    expect(nowPlaying).toMatchObject({ state: 'playing', video: { id: vid(1) } });
+    expect(nowPlaying?.playId).not.toBe(before.playId);
+    // The room hears about the new picture first, then the rest of it.
+    expect(events[0]).toEqual({ type: 'nowplaying', data: nowPlaying });
+
+    expect(await playsOf(before.video.id)).toEqual([
+      expect.objectContaining({ id: before.playId, endReason: 'skipped', endedAt: expect.any(Date) }),
+    ]);
+    expect(await playsOf(vid(1))).toEqual([
+      expect.objectContaining({ id: nowPlaying!.playId, room: COUCH, source: 'pool', votesAtPick: 0, endedAt: null }),
+    ]);
+    // The holder keeps the remote and can zap again, no cooldown.
+    await seedVideo({ id: vid(2) });
+    expect(await couchPlay(COUCH, vid(2))).toMatchObject({ status: 200 });
+    expect((await state(COUCH)).body.nowPlaying?.video.id).toBe(vid(2));
+    expect(await playsOf(vid(1))).toEqual([expect.objectContaining({ endReason: 'skipped' })]);
+  });
+
+  it("refuses anyone who doesn't hold the remote", async () => {
+    await seedVideo({ id: vid(1) });
+    // Nobody holds it yet.
+    expect(await couchPlay(COUCH, vid(1))).toMatchObject({ status: 403, body: { error: 'not_holder' } });
+
+    const before = await couchWithHolder();
+    await watching(COUCH, 2);
+    expect(await couchPlay(COUCH, vid(1), { viewer: 2 })).toMatchObject({ status: 403, body: { error: 'not_holder' } });
+    expect((await state(COUCH)).body.nowPlaying?.playId).toBe(before.playId);
+    expect(await playsOf(vid(1))).toEqual([]);
+
+    // The holder left the couch and the remote moved on: their old grip on it is gone.
+    await left(1);
+    await tickRemote();
+    expect(await couchPlay(COUCH, vid(1))).toMatchObject({ status: 403, body: { error: 'not_holder' } });
+    expect(await couchPlay(COUCH, vid(1), { viewer: 2 })).toMatchObject({ status: 200 });
+  });
+
+  it('refuses a banned video, and leaves the screen alone', async () => {
+    const before = await couchWithHolder();
+    await seedVideo({ id: vid(1), banned: true });
+    expect(await couchPlay(COUCH, vid(1))).toMatchObject({ status: 422, body: { error: 'banned' } });
+    expect((await state(COUCH)).body.nowPlaying?.playId).toBe(before.playId);
+    expect(await playsOf(vid(1))).toEqual([]);
+    expect((await playsOf(before.video.id))[0]).toMatchObject({ endedAt: null, endReason: null });
+  });
+
+  it('refuses other rooms, bad links, the video already on screen and robots', async () => {
+    const before = await couchWithHolder();
+    await seedVideo({ id: vid(1) });
+    expect(await couchPlay('en', vid(1))).toMatchObject({ status: 400, body: { error: 'bad_room' } });
+    expect(await couchPlay(COUCH, vid(1), { url: 'https://example.com/nope' })).toMatchObject({
+      status: 400,
+      body: { error: 'bad_url' },
+    });
+    expect(await couchPlay(COUCH, before.video.id)).toMatchObject({ status: 409, body: { error: 'now_playing' } });
+    expect(await couchPlay(COUCH, vid(1), { token: 'nope' })).toMatchObject({ status: 403, body: { error: 'captcha' } });
+    expect((await state(COUCH)).body.nowPlaying?.playId).toBe(before.playId);
   });
 });

@@ -109,17 +109,23 @@ async function fallbackPick(room: RoomId, rules: RoomRules, excludeId?: string):
 }
 
 /**
- * Ends the current play (if `reason` is given) and starts the next one: pool #1, else fallback. The couch room has
- * no pool, so it goes straight to the fallback. Must run inside withLock.
+ * Ends the current play (if `reason` is given) and starts the next one: `chosen` when given (the couch remote's
+ * holder picked it, the caller already judged it), else pool #1, else fallback. The couch room has no pool, so
+ * without a pick it goes straight to the fallback. Must run inside withLock.
  */
-export async function advance(room: RoomId, reason: EndReason | null) {
+export async function advance(room: RoomId, reason: EndReason | null, chosen?: VideoMeta) {
   const prev = await getNowPlaying(room);
   if (prev && reason) await closePlay(prev, reason);
   if (prev) await redis().del(K.skipVotes(prev.playId), K.reportVotes(prev.playId));
 
   const settings = await roomSettings(room);
   if (!settings) return null;
-  const picked = isCouchRoom(room) ? null : await popBest(room, isPlayable(settings.rules));
+  // A hand-picked video counts as a pool pick with no votes: someone chose it, the fallback didn't.
+  const picked = chosen
+    ? { meta: chosen, votes: 0 }
+    : isCouchRoom(room)
+      ? null
+      : await popBest(room, isPlayable(settings.rules));
   const meta = picked?.meta ?? (await fallbackPick(room, settings.rules, prev?.video.id));
   if (!meta) {
     await redis().del(K.nowPlaying(room));
