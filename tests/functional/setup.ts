@@ -3,6 +3,7 @@ import { afterAll, beforeEach, vi } from 'vitest';
 import { db } from '@/server/db/client';
 import { invalidateBlocklists } from '@/server/moderation';
 import { redis } from '@/server/redis';
+import { forgetSnapshot } from '@/server/state';
 import { CAPTCHA_OK, clearCookies, setTheme } from './helpers';
 import { testUrls } from './urls';
 
@@ -37,6 +38,8 @@ beforeEach(async () => {
     sql`truncate plays, videos, banned_channels, blocked_keywords, theme_slots restart identity cascade`,
   );
   invalidateBlocklists();
+  // Redis was just wiped: a room picture kept from the previous test would show what is no longer there.
+  forgetSnapshot();
   clearCookies();
   // Themes are random; tests that need one set it explicitly.
   await setTheme(null);

@@ -1,6 +1,6 @@
 import 'server-only';
 import { EventEmitter } from 'node:events';
-import { PRESENCE_WINDOW_S, reportThreshold, skipThreshold } from '@/config/app';
+import { PRESENCE_WINDOW_S, reportThreshold, SNAPSHOT_CACHE_MS, skipThreshold } from '@/config/app';
 import { isCouchRoom, isTwitchRoom, type RoomId } from '@/config/rooms';
 import type { LiveEvent, LiveSnapshot, NowPlaying } from '@/lib/types';
 import { couchRemote } from './couch';
@@ -90,7 +90,61 @@ export async function poolForClients(room: RoomId) {
   return topPool(room, POOL_SIZE, await themeFor(room));
 }
 
+/** A snapshot minus the clock: what callers may share. `serverNow` is stamped per caller, on the way out. */
+type RoomPicture = Omit<LiveSnapshot, 'serverNow'>;
+/** One room's picture, being built or built: whoever asks meanwhile gets this very one. */
+type SharedPicture = { picture: Promise<RoomPicture>; startedAt: number; settled: boolean };
+
+// Kept on globalThis next to the bus, whose handler drops them: a dev hot reload must not split the two.
+const g = globalThis as unknown as {
+  __bus?: EventEmitter;
+  /** The bus is subscribed: a room's events reach this process, so a built picture can be kept a moment. */
+  __busListening?: boolean;
+  __snapshots?: Map<RoomId, SharedPicture>;
+};
+
+function pictures() {
+  return (g.__snapshots ??= new Map());
+}
+
+/**
+ * Drops the room's shared picture, built or still being built, so the next caller builds afresh (every room
+ * without one). A build that was dropped still answers the callers already waiting on it, it just isn't kept.
+ */
+export function forgetSnapshot(room?: RoomId) {
+  if (room) pictures().delete(room);
+  else pictures().clear();
+}
+
+/**
+ * The room as a newcomer must see it. Concurrent callers share one build (a deploy reconnects the whole room at
+ * once), and while this process hears the room's events the result is reused for `SNAPSHOT_CACHE_MS`. Any event
+ * published for the room drops it (`publish`, `bus`), so a stream subscribed to the bus before asking never starts
+ * from a picture older than an event it missed. Nothing in it depends on who asks (no viewer's cooldown, vote or
+ * tag: that is /api/me); only `serverNow` is per caller. The nested objects are shared: read them, don't mutate.
+ */
 export async function snapshot(room: RoomId): Promise<LiveSnapshot> {
+  const shared = pictures();
+  const now = Date.now();
+  let entry = shared.get(room);
+  if (!entry || (entry.settled && now - entry.startedAt >= SNAPSHOT_CACHE_MS)) {
+    const fresh: SharedPicture = { picture: buildSnapshot(room), startedAt: now, settled: false };
+    const drop = () => {
+      if (shared.get(room) === fresh) shared.delete(room);
+    };
+    shared.set(room, fresh);
+    fresh.picture.then(() => {
+      fresh.settled = true;
+      // Without the bus, nothing would tell this process the picture went stale: share the build, keep nothing.
+      if (!g.__busListening) return drop();
+      setTimeout(drop, Math.max(0, fresh.startedAt + SNAPSHOT_CACHE_MS - Date.now())).unref();
+    }, drop);
+    entry = fresh;
+  }
+  return { serverNow: Date.now(), ...(await entry.picture) };
+}
+
+async function buildSnapshot(room: RoomId): Promise<RoomPicture> {
   // Routes check the room exists first; the fallback only covers a private room closing mid-request.
   const settings = (await roomSettings(room)) ?? publicSettings('en');
   const [nowPlaying, theme, { viewers, voters }] = await Promise.all([
@@ -107,7 +161,6 @@ export async function snapshot(room: RoomId): Promise<LiveSnapshot> {
     isCouchRoom(room) ? couchRemote(room) : null,
   ]);
   return {
-    serverNow: Date.now(),
     nowPlaying,
     pool,
     theme: toTheme(theme),
@@ -123,6 +176,8 @@ export async function snapshot(room: RoomId): Promise<LiveSnapshot> {
 }
 
 export async function publish(room: RoomId, event: LiveEvent) {
+  // This process's callers see the change at once; other processes drop theirs when the bus delivers it.
+  forgetSnapshot(room);
   await redis().publish(K.events, `${room}|${JSON.stringify(event)}`);
 }
 
@@ -133,17 +188,34 @@ export async function markPoolDirty(room: RoomId) {
 
 // One Redis subscription per process, fanned out to every open SSE stream. The emitter's event name
 // is the room id, so each stream only listens to its own room.
-const g = globalThis as unknown as { __bus?: EventEmitter };
-
 export function bus() {
   if (!g.__bus) {
     const emitter = new EventEmitter();
     emitter.setMaxListeners(0);
     const sub = redisSub();
-    sub.subscribe(K.events).catch((e) => console.error('[bus] subscribe failed', e));
+    const listen = () =>
+      sub.subscribe(K.events).then(
+        () => {
+          g.__busListening = true;
+        },
+        (e) => console.error('[bus] subscribe failed', e),
+      );
+    listen();
+    // Events published while the connection is down never arrive: stop keeping pictures until subscribed again.
+    // ioredis resubscribes on reconnect; subscribing once more is harmless and says when it's done.
+    sub.on('close', () => {
+      g.__busListening = false;
+      forgetSnapshot();
+    });
+    sub.on('ready', () => {
+      if (!g.__busListening) listen();
+    });
     sub.on('message', (_ch, msg: string) => {
       const sep = msg.indexOf('|');
-      emitter.emit(msg.slice(0, sep), msg.slice(sep + 1));
+      const room = msg.slice(0, sep);
+      // Before the streams hear it: one subscribing right after must not be handed the picture from before.
+      forgetSnapshot(room as RoomId);
+      emitter.emit(room, msg.slice(sep + 1));
     });
     g.__bus = emitter;
   }

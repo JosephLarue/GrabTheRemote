@@ -51,6 +51,12 @@ export const UPSTREAM_TIMEOUT_MS = 5000;
 
 // Live state
 export const PRESENCE_WINDOW_S = 30;
+/**
+ * A room's snapshot is built once and handed to everyone who asks within this long (a deploy reconnects the whole
+ * room at once). Any live event for the room drops it sooner, so a new stream never starts from a picture older than
+ * the last event it could have missed.
+ */
+export const SNAPSHOT_CACHE_MS = 500;
 export const STATIC_TRANSITION_MS = 1200;
 /** Open SSE streams one IP may hold at once (a few tabs, not a bot farm). */
 export const MAX_STREAMS_PER_IP = 6;
